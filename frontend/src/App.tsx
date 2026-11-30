@@ -1,25 +1,27 @@
 import { BrowserRouter, Route, Routes } from "react-router";
-import { UsersProvider } from "./UsersContext";
+// import { UsersProvider } from "./UsersContext";
 import { ScoreProvider } from "./ScoresContext";
-import Login from "./Login";
+// import Login from "./Login";
 import SignUp from "./SignUp";
-import Game from "./Game";
+// import Game from "./Game";
+import Home from "./Home";
 import Summary from "./Summary";
 
 function Main() {
 
   return (
     <BrowserRouter>
-      <UsersProvider>
+      {/* <UsersProvider> */}
         <ScoreProvider>
           <Routes>
-            <Route path="/" element={<Login />} />
+            {/* <Route path="/" element={<Login />} /> */}
+            <Route path="/" element={<Home />} />
             <Route path="/signup" element={<SignUp />} />
-            <Route path="/game" element={<Game />} />
+            {/* <Route path="/game" element={<Game />} /> */}
             <Route path="/summary" element={<Summary />} />
           </Routes>
         </ScoreProvider>
-      </UsersProvider>
+      {/* </UsersProvider> */}
     </BrowserRouter>
   )
 }

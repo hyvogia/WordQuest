@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 export default function HostDashboard() {
   return (
     <div className="min-h-screen bg-[#f2f4f7]">
@@ -6,12 +8,12 @@ export default function HostDashboard() {
           WordQuest
         </p>
         <div className="flex items-center gap-4">
-          <button
-            type="button"
+          <Link
+            to="/create-quiz"
             className="px-4 py-1.5 rounded-md bg-[#1368ce] hover:bg-[#0f54a8] text-white text-sm font-semibold"
           >
             Create
-          </button>
+          </Link>
           <i
             className="fa-solid fa-circle-user text-3xl text-[#26890c]"
             aria-label="User avatar"

@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+
 export default function Home() {
   return (
     <div className="min-h-screen bg-[#f2f4f7]">
@@ -17,7 +19,12 @@ export default function Home() {
           >
             Sign up
           </button>
-          <p className="text-sm font-medium text-gray-800">Log in</p>
+          <Link
+            to="/host-dashboard"
+            className="text-sm font-medium text-gray-800 hover:underline"
+          >
+            Log in
+          </Link>
         </div>
       </nav>
     </div>

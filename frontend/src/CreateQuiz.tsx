@@ -2,15 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
 import { Link } from "react-router-dom";
 
-// interface AnswerOption {
-//   id: string;
-//   label: string;
-//   placeholder: string;
-//   colorClass: string;
-//   shape: "triangle" | "diamond" | "circle" | "square";
-//   text: string;
-//   isCorrect: boolean;
-// }
+interface DbQuestionOption {
+  option_id: number;
+  question_id: number;
+  option_key: "A" | "B" | "C" | "D";
+  option_text: string;
+  is_correct: number;
+}
+
+interface AnswerOption {
+  id: string;
+  label: string;
+  placeholder: string;
+  colorClass: string;
+  shape: "triangle" | "diamond" | "circle" | "square";
+  text: string;
+  isCorrect: boolean;
+}
 
 interface QuizQuestion {
   question_id: number;
@@ -26,40 +34,78 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const DEFAULT_QUIZ_ID = 1;
 const TIME_OPTIONS = [10, 20, 30, 60];
 
-// const createDefaultAnswers = (): AnswerOption[] => [
-//   { id: "A", label: "Answer 1", placeholder: "Add answer 1", colorClass: "bg-[#e21b3c]", shape: "triangle", text: "", isCorrect: false },
-//   { id: "B", label: "Answer 2", placeholder: "Add answer 2", colorClass: "bg-[#1368ce]", shape: "diamond", text: "", isCorrect: false },
-//   { id: "C", label: "Answer 3", placeholder: "Add answer 3 (optional)", colorClass: "bg-[#d89e00]", shape: "circle", text: "", isCorrect: false },
-//   { id: "D", label: "Answer 4", placeholder: "Add answer 4 (optional)", colorClass: "bg-[#26890c]", shape: "square", text: "", isCorrect: false },
-// ];
-//
-// function ShapeIcon({ shape }: { shape: AnswerOption["shape"] }) {
-//   if (shape === "triangle") {
-//     return <span className="w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[14px] border-b-white" aria-hidden="true" />;
-//   } else if (shape === "diamond") {
-//     return <span className="w-3.5 h-3.5 bg-white rotate-45 block" aria-hidden="true" />;
-//   } else if (shape === "circle") {
-//     return <span className="w-4 h-4 rounded-full bg-white block" aria-hidden="true" />;
-//   } else {
-//     return <span className="w-3.5 h-3.5 bg-white block" aria-hidden="true" />;
-//   }
-// }
+const createDefaultAnswers = (): AnswerOption[] => [
+  { id: "A", label: "Answer 1", placeholder: "Add answer 1", colorClass: "bg-[#e21b3c]", shape: "triangle", text: "", isCorrect: false },
+  { id: "B", label: "Answer 2", placeholder: "Add answer 2", colorClass: "bg-[#1368ce]", shape: "diamond", text: "", isCorrect: false },
+  { id: "C", label: "Answer 3", placeholder: "Add answer 3 (optional)", colorClass: "bg-[#d89e00]", shape: "circle", text: "", isCorrect: false },
+  { id: "D", label: "Answer 4", placeholder: "Add answer 4 (optional)", colorClass: "bg-[#26890c]", shape: "square", text: "", isCorrect: false },
+];
+
+function mergeDbOptionsWithDefaults(rows: DbQuestionOption[]): AnswerOption[] {
+  const defaults = createDefaultAnswers();
+  return defaults.map((def) => {
+    const match = rows.find((row) => row.option_key === def.id);
+    if (!match) {
+      return def;
+    } else {
+      return {
+        ...def,
+        text: match.option_text,
+        isCorrect: match.is_correct === 1,
+      };
+    }
+  });
+}
+
+function ShapeIcon({ shape }: { shape: AnswerOption["shape"] }) {
+  if (shape === "triangle") {
+    return <span className="w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[14px] border-b-white" aria-hidden="true" />;
+  } else if (shape === "diamond") {
+    return <span className="w-3.5 h-3.5 bg-white rotate-45 block" aria-hidden="true" />;
+  } else if (shape === "circle") {
+    return <span className="w-4 h-4 rounded-full bg-white block" aria-hidden="true" />;
+  } else {
+    return <span className="w-3.5 h-3.5 bg-white block" aria-hidden="true" />;
+  }
+}
 
 export default function CreateQuiz() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
+  const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
 
   async function fetchQuestions(signal?: AbortSignal) {
-    const res = await fetch(
-      `${API_URL}/questions?quiz_id=${DEFAULT_QUIZ_ID}`,
-      { signal }
-    );
-    if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
-    const data = (await res.json()) as QuizQuestion[];
+    const [questionsRes, optionsRes] = await Promise.all([
+      fetch(`${API_URL}/questions?quiz_id=${DEFAULT_QUIZ_ID}`, { signal }),
+      fetch(`${API_URL}/question-options?quiz_id=${DEFAULT_QUIZ_ID}`, { signal }),
+    ]);
+    if (!questionsRes.ok) throw new Error(`Failed to load questions (${questionsRes.status})`);
+    if (!optionsRes.ok) throw new Error(`Failed to load question options (${optionsRes.status})`);
+
+    const data = (await questionsRes.json()) as QuizQuestion[];
+    const optionRows = (await optionsRes.json()) as DbQuestionOption[];
+
+    const grouped: Record<number, DbQuestionOption[]> = {};
+    for (const row of optionRows) {
+      if (!grouped[row.question_id]) {
+        grouped[row.question_id] = [];
+      }
+      grouped[row.question_id].push(row);
+    }
+
+    const mappedAnswers: Record<number, AnswerOption[]> = {};
+    for (const question of data) {
+      let rowsForQuestion: DbQuestionOption[] = [];
+      if (grouped[question.question_id]) {
+        rowsForQuestion = grouped[question.question_id];
+      }
+      mappedAnswers[question.question_id] = mergeDbOptionsWithDefaults(rowsForQuestion);
+    }
+
     setQuestions(data);
+    setAnswersByQuestionId(mappedAnswers);
     setActiveIndex((prev) => {
       if (data.length === 0) {
         return 0;
@@ -118,6 +164,12 @@ export default function CreateQuiz() {
         }),
       });
       if (!res.ok) throw new Error(`Failed to duplicate question (${res.status})`);
+      const created = (await res.json()) as QuizQuestion;
+      let sourceAnswers = createDefaultAnswers();
+      if (answersByQuestionId[source.question_id]) {
+        sourceAnswers = answersByQuestionId[source.question_id];
+      }
+      await saveQuestionOptions(created.question_id, sourceAnswers);
       await fetchQuestions();
       setActiveIndex(index + 1);
     } catch (err) {
@@ -138,6 +190,11 @@ export default function CreateQuiz() {
       });
       if (!res.ok) throw new Error(`Failed to delete question (${res.status})`);
       setQuestions((prev) => prev.filter((_, idx) => idx !== index));
+      setAnswersByQuestionId((prev) => {
+        const next = { ...prev };
+        delete next[target.question_id];
+        return next;
+      });
       setActiveIndex((prev) => {
         if (prev > index) {
           return prev - 1;
@@ -179,31 +236,35 @@ export default function CreateQuiz() {
     });
   }
 
+  async function saveQuestionRow(question: QuizQuestion) {
+    const res = await fetch(`${API_URL}/questions/${question.question_id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        prompt_word: question.prompt_word,
+        question_order: question.question_order,
+        time_limit_sec: question.time_limit_sec,
+        base_points: question.base_points,
+        image_data: question.image_data,
+      }),
+    });
+    if (!res.ok) throw new Error(`Failed to save question (${res.status})`);
+    const updated = (await res.json()) as QuizQuestion;
+    setQuestions((prev) =>
+      prev.map((q) => {
+        if (q.question_id === updated.question_id) {
+          return updated;
+        } else {
+          return q;
+        }
+      })
+    );
+  }
+
   async function persistQuestion(question: QuizQuestion) {
     setBusy(true);
     try {
-      const res = await fetch(`${API_URL}/questions/${question.question_id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          prompt_word: question.prompt_word,
-          question_order: question.question_order,
-          time_limit_sec: question.time_limit_sec,
-          base_points: question.base_points,
-          image_data: question.image_data,
-        }),
-      });
-      if (!res.ok) throw new Error(`Failed to save question (${res.status})`);
-      const updated = (await res.json()) as QuizQuestion;
-      setQuestions((prev) =>
-        prev.map((q) => {
-          if (q.question_id === updated.question_id) {
-            return updated;
-          } else {
-            return q;
-          }
-        })
-      );
+      await saveQuestionRow(question);
     } catch (err) {
       console.error("Save question error:", err);
     } finally {
@@ -211,11 +272,45 @@ export default function CreateQuiz() {
     }
   }
 
+  async function saveQuestionOptions(questionId: number, answers: AnswerOption[]): Promise<AnswerOption[]> {
+    const res = await fetch(`${API_URL}/question-options/question/${questionId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        options: answers.map((a) => ({
+          option_key: a.id,
+          option_text: a.text,
+          is_correct: a.isCorrect,
+        })),
+      }),
+    });
+    if (!res.ok) throw new Error(`Failed to save question options (${res.status})`);
+    const savedRows = (await res.json()) as DbQuestionOption[];
+    return mergeDbOptionsWithDefaults(savedRows);
+  }
+
   async function handleSaveQuestion() {
     if (busy) return;
     const active = questions[activeIndex];
     if (!active) return;
-    await persistQuestion(active);
+    setBusy(true);
+    try {
+      await saveQuestionRow(active);
+
+      let currentAnswers = createDefaultAnswers();
+      if (answersByQuestionId[active.question_id]) {
+        currentAnswers = answersByQuestionId[active.question_id];
+      }
+      const savedAnswers = await saveQuestionOptions(active.question_id, currentAnswers);
+      setAnswersByQuestionId((prev) => ({
+        ...prev,
+        [active.question_id]: savedAnswers,
+      }));
+    } catch (err) {
+      console.error("Save question error:", err);
+    } finally {
+      setBusy(false);
+    }
   }
 
   function fileUploadHandler(file: File) {
@@ -266,14 +361,14 @@ export default function CreateQuiz() {
   let promptWord = "";
   let timeLimitSec = 20;
   let imageData: string | null = null;
-  // let activeAnswers = createDefaultAnswers();
+  let activeAnswers = createDefaultAnswers();
   if (activeQuestion) {
     promptWord = activeQuestion.prompt_word;
     timeLimitSec = activeQuestion.time_limit_sec;
     imageData = activeQuestion.image_data;
-    // if (answersByQuestionId[activeQuestion.question_id]) {
-    //   activeAnswers = answersByQuestionId[activeQuestion.question_id];
-    // }
+    if (answersByQuestionId[activeQuestion.question_id]) {
+      activeAnswers = answersByQuestionId[activeQuestion.question_id];
+    }
   }
 
   let imageContent = (
@@ -291,41 +386,41 @@ export default function CreateQuiz() {
     removeImageButton = <button type="button" onClick={handleRemoveImage} disabled={!activeQuestion || busy} className="px-3 py-1.5 rounded bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 text-xs font-semibold text-red-600 shadow-xs">Remove</button>;
   }
 
-  // function updateActiveAnswers(updater: (answers: AnswerOption[]) => AnswerOption[]) {
-  //   if (!activeQuestion) return;
-  //   const qId = activeQuestion.question_id;
-  //   setAnswersByQuestionId((prev) => {
-  //     let current = createDefaultAnswers();
-  //     if (prev[qId]) {
-  //       current = prev[qId];
-  //     }
-  //     return { ...prev, [qId]: updater(current) };
-  //   });
-  // }
-  //
-  // function handleAnswerTextChange(answerId: string, text: string) {
-  //   updateActiveAnswers((answers) =>
-  //     answers.map((a) => {
-  //       if (a.id === answerId) {
-  //         return { ...a, text };
-  //       } else {
-  //         return a;
-  //       }
-  //     })
-  //   );
-  // }
-  //
-  // function toggleCorrectAnswer(answerId: string) {
-  //   updateActiveAnswers((answers) =>
-  //     answers.map((a) => {
-  //       if (a.id === answerId) {
-  //         return { ...a, isCorrect: !a.isCorrect };
-  //       } else {
-  //         return { ...a, isCorrect: false };
-  //       }
-  //     })
-  //   );
-  // }
+  function updateActiveAnswers(updater: (answers: AnswerOption[]) => AnswerOption[]) {
+    if (!activeQuestion) return;
+    const qId = activeQuestion.question_id;
+    setAnswersByQuestionId((prev) => {
+      let current = createDefaultAnswers();
+      if (prev[qId]) {
+        current = prev[qId];
+      }
+      return { ...prev, [qId]: updater(current) };
+    });
+  }
+
+  function handleAnswerTextChange(answerId: string, text: string) {
+    updateActiveAnswers((answers) =>
+      answers.map((a) => {
+        if (a.id === answerId) {
+          return { ...a, text };
+        } else {
+          return a;
+        }
+      })
+    );
+  }
+
+  function toggleCorrectAnswer(answerId: string) {
+    updateActiveAnswers((answers) =>
+      answers.map((a) => {
+        if (a.id === answerId) {
+          return { ...a, isCorrect: !a.isCorrect };
+        } else {
+          return { ...a, isCorrect: false };
+        }
+      })
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#f2f4f7] flex flex-col">
@@ -369,7 +464,7 @@ export default function CreateQuiz() {
           </div>
         </aside>
 
-        <main className="flex-1 p-6 flex flex-col gap-8">
+        <main className="flex-1 p-6 flex flex-col justify-between gap-6">
           <div className="w-full bg-white rounded-md shadow-sm border border-gray-200 px-6 py-5">
             <input type="text" value={promptWord} onChange={(e) => handlePromptChange(e.target.value)} disabled={!activeQuestion} placeholder="Click to start typing your question" className="w-full text-center text-2xl font-medium text-gray-800 placeholder-gray-500 focus:outline-none disabled:opacity-50" />
           </div>
@@ -394,7 +489,7 @@ export default function CreateQuiz() {
             </div>
           </div>
 
-          {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {activeAnswers.map((answer) => {
               let checkBtnClass = "border-gray-300 text-transparent hover:border-gray-400";
               if (answer.isCorrect) {
@@ -413,7 +508,7 @@ export default function CreateQuiz() {
                 </div>
               );
             })}
-          </div> */}
+          </div>
         </main>
       </div>
     </div>

@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import { db } from './db/database.ts';
 import { questionRouter } from './routes/questionRoute.ts';
+import { questionOptionRouter } from './routes/questionOptionRoute.ts';
 
 dotenv.config();
 
@@ -66,6 +67,7 @@ app.get('/quizzes', (_req, res) => {
 });
 
 app.use('/questions', questionRouter);
+app.use('/question-options', questionOptionRouter);
 
 const port = process.env.PORT ?? 3000;
 app.listen(port, () => console.log(`Listening on http://localhost:${port}`));

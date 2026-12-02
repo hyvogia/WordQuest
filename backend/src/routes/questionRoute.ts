@@ -1,10 +1,5 @@
 import { Router } from 'express';
-import {
-  getQuestions,
-  createQuestion,
-  updateQuestion,
-  deleteQuestion,
-} from '../controllers/questionController.ts';
+import { getQuestions, createQuestion, updateQuestion, deleteQuestion } from '../controllers/questionController.ts';
 
 export const questionRouter = Router();
 

@@ -30,6 +30,23 @@ const listAllQuizzes = db.prepare(`
   GROUP BY q.quiz_id
   ORDER BY q.quiz_id
 `);
+const listQuizzesByHost = db.prepare(`
+  SELECT
+    q.quiz_id,
+    q.host_user_id,
+    u.username AS host_username,
+    q.title,
+    q.description,
+    q.cover_image,
+    COUNT(qs.question_id) AS question_count,
+    q.created_at
+  FROM quizzes q
+  JOIN users u ON u.user_id = q.host_user_id
+  LEFT JOIN questions qs ON qs.quiz_id = q.quiz_id
+  WHERE q.host_user_id = ?
+  GROUP BY q.quiz_id
+  ORDER BY q.quiz_id
+`);
 const findQuizById = db.prepare(`
   SELECT
     q.quiz_id,
@@ -78,6 +95,10 @@ function findAll(): Quiz[] {
   return listAllQuizzes.all() as unknown as Quiz[];
 }
 
+function findByHostUserId(hostUserId: number): Quiz[] {
+  return listQuizzesByHost.all(hostUserId) as unknown as Quiz[];
+}
+
 function findById(quizId: number): Quiz | undefined {
   return findQuizById.get(quizId) as unknown as Quiz | undefined;
 }
@@ -113,6 +134,7 @@ function update(quizId: number, input: UpdateQuizInput): Quiz {
 
 export const quizRepository = {
   findAll,
+  findByHostUserId,
   findById,
   create,
   update,

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { UsersContext } from "./UsersContext";
 import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
 
 interface SessionPlayer {
@@ -14,6 +16,14 @@ export default function HostRoom() {
   const [pin] = useState<string>(() => generateSixDigitPin());
   const [players] = useState<SessionPlayer[]>([]);
   const [started, setStarted] = useState(false);
+  const { currentUser, sessionLoading } = useContext(UsersContext);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!sessionLoading && !currentUser) {
+      navigate("/login", { replace: true });
+    }
+  }, [currentUser, navigate, sessionLoading]);
 
   const formattedPin = `${pin.slice(0, 3)} ${pin.slice(3)}`;
 
@@ -42,6 +52,10 @@ export default function HostRoom() {
   let startLabel = "Start";
   if (started) {
     startLabel = "Starting...";
+  }
+
+  if (sessionLoading || !currentUser) {
+    return null;
   }
 
   return (

@@ -1,8 +1,8 @@
 -- Default Users
 INSERT OR IGNORE INTO users (user_id, username, password_hash) VALUES
-  (1, 'Andrew', 'andrew123'),
-  (2, 'Bill', 'bill123'),
-  (3, 'Carol', 'carol123');
+  (1, 'Andrew', '$2b$10$F3Zm8tk8HH2Z6vnF9jP3ZePzz8dWIG31fSnKQd3Ao8tIhJDgx0rF2'),
+  (2, 'Bill', '$2b$10$stjeUvKLuUCEtJvjUgPkH.HMA8B5D1AopWRFVMN0dhzxmx5Bv.s0u'),
+  (3, 'Carol', '$2b$10$T/LGjT.BYlwzVKc4HwBYyuEZ/XfkfAcFsnyCNRs1ukBlXoaYvpGXC');
 
 -- Default Quizzes
 INSERT OR IGNORE INTO quizzes (quiz_id, host_user_id, title, description) VALUES

@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { UsersContext } from "./UsersContext";
 import HostStartModal from "./components/HostStartModal";
+import UserAvatarMenu from "./components/UserAvatarMenu";
 
 interface QuizCard {
   quiz_id: number;
@@ -20,11 +22,20 @@ export default function HostDashboard() {
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const [selectedQuizForHost, setSelectedQuizForHost] = useState<QuizCard | null>(null);
+  const { currentUser, sessionLoading } = useContext(UsersContext);
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!sessionLoading && !currentUser) {
+      navigate("/login", { replace: true });
+    }
+  }, [currentUser, navigate, sessionLoading]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    setLoading(true);
     const ac = new AbortController();
-    fetch(`${API_URL}/quizzes`, { signal: ac.signal })
+    fetch(`${API_URL}/quizzes`, { credentials: "include", signal: ac.signal })
       .then((res) => {
         if (!res.ok) throw new Error(`Failed to load quizzes (${res.status})`);
         return res.json() as Promise<QuizCard[]>;
@@ -42,7 +53,7 @@ export default function HostDashboard() {
       });
 
     return () => ac.abort();
-  }, []);
+  }, [currentUser]);
 
   async function handleCreateQuiz() {
     if (creating) return;
@@ -50,8 +61,9 @@ export default function HostDashboard() {
     try {
       const res = await fetch(`${API_URL}/quizzes`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ host_user_id: 1, title: "Untitled Quiz" }),
+        body: JSON.stringify({ title: "Untitled Quiz" }),
       });
       if (!res.ok) throw new Error(`Failed to create quiz (${res.status})`);
       const created = (await res.json()) as QuizCard;
@@ -119,13 +131,17 @@ export default function HostDashboard() {
     );
   }
 
+  if (sessionLoading || !currentUser) {
+    return null;
+  }
+
   return (
     <div className="min-h-screen bg-[#f2f4f7] flex flex-col">
       <nav className="w-full h-14 bg-white border-b border-gray-200 px-6 flex items-center justify-between">
         <p className="text-xl font-bold tracking-tight text-black">WordQuest</p>
         <div className="flex items-center gap-4">
           <button type="button" onClick={handleCreateQuiz} disabled={creating} className="px-4 py-1.5 rounded-md bg-[#1368ce] hover:bg-[#0f54a8] disabled:opacity-50 text-white text-sm font-semibold">Create</button>
-          <i className="fa-solid fa-circle-user text-3xl text-[#26890c]" aria-label="User avatar" />
+          <UserAvatarMenu />
         </div>
       </nav>
 

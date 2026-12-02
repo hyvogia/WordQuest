@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { UsersContext } from "./UsersContext";
 import QuizSummaryModal from "./components/QuizSummaryModal";
 
 interface QuizSummaryData {
@@ -88,6 +89,7 @@ export default function CreateQuiz() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
   const [searchParams] = useSearchParams();
+  const { currentUser, sessionLoading } = useContext(UsersContext);
   const navigate = useNavigate();
 
   const rawQuizId = Number(searchParams.get("quizId"));
@@ -96,11 +98,21 @@ export default function CreateQuiz() {
     quizId = rawQuizId;
   }
 
+  useEffect(() => {
+    if (!sessionLoading && !currentUser) {
+      navigate("/login", { replace: true });
+    }
+  }, [currentUser, navigate, sessionLoading]);
+
   async function fetchQuestions(signal?: AbortSignal) {
     const [questionsRes, optionsRes] = await Promise.all([
-      fetch(`${API_URL}/questions?quiz_id=${quizId}`, { signal }),
-      fetch(`${API_URL}/question-options?quiz_id=${quizId}`, { signal }),
+      fetch(`${API_URL}/questions?quiz_id=${quizId}`, { credentials: "include", signal }),
+      fetch(`${API_URL}/question-options?quiz_id=${quizId}`, { credentials: "include", signal }),
     ]);
+    if (questionsRes.status === 403 || questionsRes.status === 404 || optionsRes.status === 403 || optionsRes.status === 404) {
+      navigate("/host-dashboard", { replace: true });
+      return;
+    }
     if (!questionsRes.ok) throw new Error(`Failed to load questions (${questionsRes.status})`);
     if (!optionsRes.ok) throw new Error(`Failed to load question options (${optionsRes.status})`);
 
@@ -136,7 +148,11 @@ export default function CreateQuiz() {
   }
 
   async function fetchQuizSummary(signal?: AbortSignal) {
-    const res = await fetch(`${API_URL}/quizzes/${quizId}`, { signal });
+    const res = await fetch(`${API_URL}/quizzes/${quizId}`, { credentials: "include", signal });
+    if (res.status === 403 || res.status === 404) {
+      navigate("/host-dashboard", { replace: true });
+      return;
+    }
     if (!res.ok) throw new Error(`Failed to load quiz (${res.status})`);
     const quiz = (await res.json()) as QuizSummaryData;
     if (quiz.title === "Untitled Quiz") {
@@ -153,6 +169,7 @@ export default function CreateQuiz() {
   }
 
   useEffect(() => {
+    if (!currentUser) return;
     const ac = new AbortController();
     Promise.all([fetchQuestions(ac.signal), fetchQuizSummary(ac.signal)]).catch((err) => {
       if ((err as Error).name !== "AbortError") {
@@ -160,7 +177,7 @@ export default function CreateQuiz() {
       }
     });
     return () => ac.abort();
-  }, [quizId]);
+  }, [currentUser, quizId]);
 
   async function handleAddQuestion() {
     if (busy) return;
@@ -168,6 +185,7 @@ export default function CreateQuiz() {
     try {
       const res = await fetch(`${API_URL}/questions`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ quiz_id: quizId, prompt_word: "" }),
       });
@@ -190,6 +208,7 @@ export default function CreateQuiz() {
     try {
       const res = await fetch(`${API_URL}/questions`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           quiz_id: source.quiz_id,
@@ -224,6 +243,7 @@ export default function CreateQuiz() {
     try {
       const res = await fetch(`${API_URL}/questions/${target.question_id}`, {
         method: "DELETE",
+        credentials: "include",
       });
       if (!res.ok) throw new Error(`Failed to delete question (${res.status})`);
       setQuestions((prev) => prev.filter((_, idx) => idx !== index));
@@ -276,6 +296,7 @@ export default function CreateQuiz() {
   async function saveQuestionRow(question: QuizQuestion) {
     const res = await fetch(`${API_URL}/questions/${question.question_id}`, {
       method: "PUT",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         prompt_word: question.prompt_word,
@@ -312,6 +333,7 @@ export default function CreateQuiz() {
   async function saveQuestionOptions(questionId: number, answers: AnswerOption[]): Promise<AnswerOption[]> {
     const res = await fetch(`${API_URL}/question-options/question/${questionId}`, {
       method: "PUT",
+      credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         options: answers.map((a) => ({
@@ -367,6 +389,7 @@ export default function CreateQuiz() {
 
       const res = await fetch(`${API_URL}/quizzes/${quizId}`, {
         method: "PUT",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: quizTitle.trim(),
@@ -510,6 +533,10 @@ export default function CreateQuiz() {
         }
       })
     );
+  }
+
+  if (sessionLoading || !currentUser) {
+    return null;
   }
 
   return (

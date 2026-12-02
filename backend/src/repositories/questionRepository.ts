@@ -30,6 +30,20 @@ const listAllQuestions = db.prepare(`
   FROM questions
   ORDER BY quiz_id, question_order, question_id
 `);
+const listQuestionsByHost = db.prepare(`
+  SELECT
+    q.question_id,
+    q.quiz_id,
+    q.prompt_word,
+    q.question_order,
+    q.time_limit_sec,
+    q.base_points,
+    q.image_data
+  FROM questions q
+  JOIN quizzes qz ON qz.quiz_id = q.quiz_id
+  WHERE qz.host_user_id = ?
+  ORDER BY q.quiz_id, q.question_order, q.question_id
+`);
 const listQuestionsByQuiz = db.prepare(`
   SELECT
     question_id,
@@ -109,6 +123,10 @@ function findAll(): Question[] {
   return listAllQuestions.all() as unknown as Question[];
 }
 
+function findByHostUserId(hostUserId: number): Question[] {
+  return listQuestionsByHost.all(hostUserId) as unknown as Question[];
+}
+
 function findByQuizId(quizId: number): Question[] {
   return listQuestionsByQuiz.all(quizId) as unknown as Question[];
 }
@@ -175,6 +193,7 @@ function deleteById(questionId: number): void {
 
 export const questionRepository = {
   findAll,
+  findByHostUserId,
   findByQuizId,
   findById,
   create,

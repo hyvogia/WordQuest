@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { ensureOwnedQuiz, getAuthenticatedUserId } from '../middleware/requireAuth.ts';
 import { quizRepository } from '../repositories/quizRepository.ts';
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -9,8 +10,9 @@ function getErrorMessage(err: unknown, fallback: string): string {
   }
 }
 
-export function getQuizzes(_req: Request, res: Response) {
-  const quizzes = quizRepository.findAll();
+export function getQuizzes(req: Request, res: Response) {
+  const hostUserId = getAuthenticatedUserId(req);
+  const quizzes = quizRepository.findByHostUserId(hostUserId);
   res.json(quizzes);
 }
 
@@ -19,18 +21,13 @@ export function getQuizById(req: Request, res: Response) {
   if (!Number.isInteger(quizId) || quizId <= 0) {
     return res.status(400).json({ error: 'Invalid quiz id' });
   }
-  const quiz = quizRepository.findById(quizId);
-  if (!quiz) {
-    return res.status(404).json({ error: 'Quiz not found' });
-  }
-  return res.json(quiz);
+  const existing = ensureOwnedQuiz(quizId, getAuthenticatedUserId(req), res);
+  if (!existing) return;
+  return res.json(existing);
 }
 
 export function createQuiz(req: Request, res: Response) {
-  const hostUserId = Number(req.body?.host_user_id ?? 1);
-  if (!Number.isInteger(hostUserId) || hostUserId <= 0) {
-    return res.status(400).json({ error: 'Valid host_user_id is required' });
-  }
+  const hostUserId = getAuthenticatedUserId(req);
 
   let title = 'Untitled Quiz';
   if (req.body?.title !== undefined) {
@@ -76,10 +73,8 @@ export function updateQuiz(req: Request, res: Response) {
   if (!Number.isInteger(quizId) || quizId <= 0) {
     return res.status(400).json({ error: 'Invalid quiz id' });
   }
-  const existing = quizRepository.findById(quizId);
-  if (!existing) {
-    return res.status(404).json({ error: 'Quiz not found' });
-  }
+  const existing = ensureOwnedQuiz(quizId, getAuthenticatedUserId(req), res);
+  if (!existing) return;
 
   let title: string;
   if (req.body?.title !== undefined) {

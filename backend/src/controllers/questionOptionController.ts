@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { ensureOwnedQuiz, getAuthenticatedUserId } from '../middleware/requireAuth.ts';
 import type { OptionKey } from '../models/questionOptionModel.ts';
 import type { UpsertQuestionOptionInput } from '../repositories/questionOptionRepository.ts';
 import { questionOptionRepository } from '../repositories/questionOptionRepository.ts';
@@ -15,12 +16,19 @@ function getErrorMessage(err: unknown, fallback: string): string {
 }
 
 export function getQuestionOptions(req: Request, res: Response) {
+  const hostUserId = getAuthenticatedUserId(req);
   const questionIdParam = req.query.question_id;
   if (questionIdParam !== undefined) {
     const questionId = Number(questionIdParam);
     if (!Number.isInteger(questionId) || questionId <= 0) {
       return res.status(400).json({ error: 'Invalid question_id' });
     }
+    const existingQuestion = questionRepository.findById(questionId);
+    if (!existingQuestion) {
+      return res.status(404).json({ error: 'Question not found' });
+    }
+    const ownedQuiz = ensureOwnedQuiz(existingQuestion.quiz_id, hostUserId, res);
+    if (!ownedQuiz) return;
     return res.json(questionOptionRepository.findByQuestionId(questionId));
   }
 
@@ -30,10 +38,12 @@ export function getQuestionOptions(req: Request, res: Response) {
     if (!Number.isInteger(quizId) || quizId <= 0) {
       return res.status(400).json({ error: 'Invalid quiz_id' });
     }
+    const ownedQuiz = ensureOwnedQuiz(quizId, hostUserId, res);
+    if (!ownedQuiz) return;
     return res.json(questionOptionRepository.findByQuizId(quizId));
   }
 
-  return res.json(questionOptionRepository.findAll());
+  return res.json(questionOptionRepository.findByHostUserId(hostUserId));
 }
 
 export function saveOptionsForQuestion(req: Request, res: Response) {
@@ -46,6 +56,8 @@ export function saveOptionsForQuestion(req: Request, res: Response) {
   if (!existingQuestion) {
     return res.status(404).json({ error: 'Question not found' });
   }
+  const ownedQuiz = ensureOwnedQuiz(existingQuestion.quiz_id, getAuthenticatedUserId(req), res);
+  if (!ownedQuiz) return;
 
   const rawOptions = req.body?.options;
   if (!Array.isArray(rawOptions) || rawOptions.length === 0) {

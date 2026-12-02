@@ -17,6 +17,19 @@ const listAllOptions = db.prepare(`
   FROM question_options
   ORDER BY question_id, option_key
 `);
+const listOptionsByHost = db.prepare(`
+  SELECT
+    qo.option_id,
+    qo.question_id,
+    qo.option_key,
+    qo.option_text,
+    qo.is_correct
+  FROM question_options qo
+  JOIN questions q ON q.question_id = qo.question_id
+  JOIN quizzes qz ON qz.quiz_id = q.quiz_id
+  WHERE qz.host_user_id = ?
+  ORDER BY q.quiz_id, q.question_order, qo.option_key
+`);
 const listOptionsByQuestion = db.prepare(`
   SELECT
     option_id,
@@ -57,6 +70,10 @@ function findAll(): QuestionOption[] {
   return listAllOptions.all() as unknown as QuestionOption[];
 }
 
+function findByHostUserId(hostUserId: number): QuestionOption[] {
+  return listOptionsByHost.all(hostUserId) as unknown as QuestionOption[];
+}
+
 function findByQuestionId(questionId: number): QuestionOption[] {
   return listOptionsByQuestion.all(questionId) as unknown as QuestionOption[];
 }
@@ -86,6 +103,7 @@ function upsertManyForQuestion(questionId: number, options: UpsertQuestionOption
 
 export const questionOptionRepository = {
   findAll,
+  findByHostUserId,
   findByQuestionId,
   findByQuizId,
   upsertManyForQuestion,

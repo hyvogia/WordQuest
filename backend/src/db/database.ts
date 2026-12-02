@@ -6,18 +6,21 @@ const dbDir = import.meta.dirname;
 
 export const db = new DatabaseSync(path.join(dbDir, 'app.db'));
 
+function ensureColumnExists(tableName: string, columnName: string, columnDef: string) {
+  // Check table metadata before altering so existing app.db files migrate safely
+  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+  const hasColumn = columns.some((col) => col.name === columnName);
+  if (!hasColumn) {
+    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`);
+  }
+}
+
 export function initDatabase() {
   const schema = fs.readFileSync(path.join(dbDir, 'schema.sql'), 'utf-8');
   db.exec(schema);
 
-  // Fetch column metadata for questions to add image_data to older databases if missing
-  const questionColumns = db.prepare(`
-    PRAGMA table_info(questions)
-  `).all() as Array<{ name: string }>;
-  const hasImageData = questionColumns.some((col) => col.name === 'image_data');
-  if (!hasImageData) {
-    db.exec('ALTER TABLE questions ADD COLUMN image_data TEXT');
-  }
+  ensureColumnExists('quizzes', 'cover_image', 'TEXT');
+  ensureColumnExists('questions', 'image_data', 'TEXT');
 
   // Count existing users so seed.sql only runs once on a fresh database
   const row = db.prepare(`

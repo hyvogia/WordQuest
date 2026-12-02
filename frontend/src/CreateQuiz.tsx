@@ -1,6 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import QuizSummaryModal from "./components/QuizSummaryModal";
+
+interface QuizSummaryData {
+  quiz_id: number;
+  title: string;
+  description: string | null;
+  cover_image: string | null;
+}
 
 interface DbQuestionOption {
   option_id: number;
@@ -73,8 +81,13 @@ export default function CreateQuiz() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [showSummaryModal, setShowSummaryModal] = useState(false);
+  const [quizTitle, setQuizTitle] = useState("");
+  const [quizDescription, setQuizDescription] = useState("");
+  const [quizCoverImage, setQuizCoverImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
+  const navigate = useNavigate();
 
   async function fetchQuestions(signal?: AbortSignal) {
     const [questionsRes, optionsRes] = await Promise.all([
@@ -115,11 +128,24 @@ export default function CreateQuiz() {
     });
   }
 
+  async function fetchQuizSummary(signal?: AbortSignal) {
+    const res = await fetch(`${API_URL}/quizzes/${DEFAULT_QUIZ_ID}`, { signal });
+    if (!res.ok) throw new Error(`Failed to load quiz (${res.status})`);
+    const quiz = (await res.json()) as QuizSummaryData;
+    setQuizTitle(quiz.title);
+    if (quiz.description) {
+      setQuizDescription(quiz.description);
+    } else {
+      setQuizDescription("");
+    }
+    setQuizCoverImage(quiz.cover_image);
+  }
+
   useEffect(() => {
     const ac = new AbortController();
-    fetchQuestions(ac.signal).catch((err) => {
+    Promise.all([fetchQuestions(ac.signal), fetchQuizSummary(ac.signal)]).catch((err) => {
       if ((err as Error).name !== "AbortError") {
-        console.error("Failed to fetch questions:", err);
+        console.error("Failed to fetch quiz data:", err);
       }
     });
     return () => ac.abort();
@@ -289,10 +315,10 @@ export default function CreateQuiz() {
     return mergeDbOptionsWithDefaults(savedRows);
   }
 
-  async function handleSaveQuestion() {
-    if (busy) return;
+  async function handleSaveQuestion(): Promise<boolean> {
+    if (busy) return false;
     const active = questions[activeIndex];
-    if (!active) return;
+    if (!active) return false;
     setBusy(true);
     try {
       await saveQuestionRow(active);
@@ -306,10 +332,63 @@ export default function CreateQuiz() {
         ...prev,
         [active.question_id]: savedAnswers,
       }));
+      return true;
     } catch (err) {
       console.error("Save question error:", err);
+      return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  function handleOpenSummaryModal() {
+    setShowSummaryModal(true);
+  }
+
+  async function saveQuizSummary(): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      let normalizedDescription: string | null = null;
+      if (quizDescription.trim().length > 0) {
+        normalizedDescription = quizDescription.trim();
+      }
+
+      const res = await fetch(`${API_URL}/quizzes/${DEFAULT_QUIZ_ID}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: quizTitle.trim(),
+          description: normalizedDescription,
+          cover_image: quizCoverImage,
+        }),
+      });
+      if (!res.ok) throw new Error(`Failed to save quiz summary (${res.status})`);
+      const updated = (await res.json()) as QuizSummaryData;
+      setQuizTitle(updated.title);
+      if (updated.description) {
+        setQuizDescription(updated.description);
+      } else {
+        setQuizDescription("");
+      }
+      setQuizCoverImage(updated.cover_image);
+      return true;
+    } catch (err) {
+      console.error("Save quiz summary error:", err);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSummaryDone() {
+    if (quizTitle.trim().length === 0) return;
+    const questionSaved = await handleSaveQuestion();
+    if (!questionSaved) return;
+    const quizSaved = await saveQuizSummary();
+    if (quizSaved) {
+      setShowSummaryModal(false);
+      navigate("/host-dashboard");
     }
   }
 
@@ -428,7 +507,7 @@ export default function CreateQuiz() {
         <p className="text-xl font-bold tracking-tight text-black">WordQuest</p>
         <div className="flex items-center gap-4">
           <Link to="/host-dashboard" className="px-4 py-1.5 rounded-md bg-white hover:bg-gray-50 border border-gray-300 text-gray-800 text-sm font-semibold">Exit</Link>
-          <button type="button" onClick={handleSaveQuestion} disabled={busy || questions.length === 0} className="px-4 py-1.5 rounded-md bg-[#1368ce] hover:bg-[#0f54a8] disabled:opacity-50 text-white text-sm font-semibold">Save</button>
+          <button type="button" onClick={handleOpenSummaryModal} disabled={busy || questions.length === 0} className="px-4 py-1.5 rounded-md bg-[#1368ce] hover:bg-[#0f54a8] disabled:opacity-50 text-white text-sm font-semibold">Save</button>
         </div>
       </nav>
 
@@ -511,6 +590,8 @@ export default function CreateQuiz() {
           </div>
         </main>
       </div>
+
+      <QuizSummaryModal isOpen={showSummaryModal} busy={busy} title={quizTitle} description={quizDescription} coverImage={quizCoverImage} onTitleChange={setQuizTitle} onDescriptionChange={setQuizDescription} onCoverImageChange={setQuizCoverImage} onCancel={() => setShowSummaryModal(false)} onDone={handleSummaryDone} />
     </div>
   );
 }

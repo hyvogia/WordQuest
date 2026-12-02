@@ -1,0 +1,79 @@
+import type { Request, Response } from 'express';
+import { quizRepository } from '../repositories/quizRepository.ts';
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) {
+    return err.message;
+  } else {
+    return fallback;
+  }
+}
+
+export function getQuizzes(_req: Request, res: Response) {
+  const quizzes = quizRepository.findAll();
+  res.json(quizzes);
+}
+
+export function getQuizById(req: Request, res: Response) {
+  const quizId = Number(req.params.id);
+  if (!Number.isInteger(quizId) || quizId <= 0) {
+    return res.status(400).json({ error: 'Invalid quiz id' });
+  }
+  const quiz = quizRepository.findById(quizId);
+  if (!quiz) {
+    return res.status(404).json({ error: 'Quiz not found' });
+  }
+  return res.json(quiz);
+}
+
+export function updateQuiz(req: Request, res: Response) {
+  const quizId = Number(req.params.id);
+  if (!Number.isInteger(quizId) || quizId <= 0) {
+    return res.status(400).json({ error: 'Invalid quiz id' });
+  }
+  const existing = quizRepository.findById(quizId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Quiz not found' });
+  }
+
+  let title: string;
+  if (req.body?.title !== undefined) {
+    if (typeof req.body.title !== 'string' || req.body.title.trim().length === 0) {
+      return res.status(400).json({ error: 'title must be a non-empty string' });
+    }
+    title = req.body.title.trim();
+  } else {
+    title = existing.title;
+  }
+
+  let description: string | null;
+  if (req.body?.description !== undefined) {
+    if (req.body.description !== null && typeof req.body.description !== 'string') {
+      return res.status(400).json({ error: 'description must be a string or null' });
+    }
+    description = req.body.description;
+  } else {
+    description = existing.description;
+  }
+
+  let coverImage: string | null;
+  if (req.body?.cover_image !== undefined) {
+    if (req.body.cover_image !== null && typeof req.body.cover_image !== 'string') {
+      return res.status(400).json({ error: 'cover_image must be a string or null' });
+    }
+    coverImage = req.body.cover_image;
+  } else {
+    coverImage = existing.cover_image;
+  }
+
+  try {
+    const updated = quizRepository.update(quizId, {
+      title,
+      description,
+      cover_image: coverImage,
+    });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(400).json({ error: getErrorMessage(err, 'Failed to update quiz') });
+  }
+}

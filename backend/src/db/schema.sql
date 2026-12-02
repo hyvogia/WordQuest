@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS quizzes (
   host_user_id INTEGER NOT NULL,
   title TEXT NOT NULL,
   description TEXT,
+  cover_image TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (host_user_id) REFERENCES users (user_id)
 );

@@ -1,28 +1,71 @@
-// src/app.ts
-import express from "express";
-import cors from "cors";
-import router from "./routes/userRoutes.js";
+import dotenv from 'dotenv';
+import express from 'express';
+import { db } from './db/database.ts';
+import { questionRouter } from './routes/questionRoute.ts';
+
+dotenv.config();
+
+// interface User {
+//   id: number;
+//   name: string;
+// }
+
+interface Quiz {
+  quiz_id: number;
+  host_user_id: number;
+  host_username: string;
+  title: string;
+  description: string | null;
+  question_count: number;
+  created_at: string;
+}
 
 const app = express();
-
-app.use(cors());
 app.use(express.json());
-
-// API versioning prefix
-app.use("/api/v1", router);
-
-// health
-app.get("/health", (_req, res) => res.json({ success: true, uptime: process.uptime() }));
-
-// global error fallback
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error(err);
-  res.status(500).json({ success: false, message: "Internal Server Error" });
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
 });
 
-const PORT = process.env.PORT ? Number(process.env.PORT) : 3001;
-app.listen(PORT, () => {
-  console.log(`Game API listening on http://localhost:${PORT}/api/v1`);
+// const findUser = db.prepare('SELECT id, name FROM users WHERE id = ?');
+//
+// app.get('/users/:id', (req, res) => {
+//   const user = findUser.get(req.params.id) as User | undefined;
+//   if (!user) {
+//     return res.status(404).json({ 
+//         error: 'User not found' 
+//     });
+//   }
+//   res.json(user);
+// });
+
+const listQuizzes = db.prepare(`
+  SELECT
+    q.quiz_id,
+    q.host_user_id,
+    u.username AS host_username,
+    q.title,
+    q.description,
+    COUNT(qs.question_id) AS question_count,
+    q.created_at
+  FROM quizzes q
+  JOIN users u ON u.user_id = q.host_user_id
+  LEFT JOIN questions qs ON qs.quiz_id = q.quiz_id
+  GROUP BY q.quiz_id
+  ORDER BY q.quiz_id
+`);
+
+app.get('/quizzes', (_req, res) => {
+  const quizzes = listQuizzes.all() as unknown as Quiz[];
+  res.json(quizzes);
 });
 
-export default app;
+app.use('/questions', questionRouter);
+
+const port = process.env.PORT ?? 3000;
+app.listen(port, () => console.log(`Listening on http://localhost:${port}`));

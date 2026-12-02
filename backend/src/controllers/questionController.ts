@@ -1,0 +1,137 @@
+import type { Request, Response } from 'express';
+import { questionRepository } from '../repositories/questionRepository.ts';
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error) {
+    return err.message;
+  } else {
+    return fallback;
+  }
+}
+
+export function getQuestions(req: Request, res: Response) {
+  const quizIdParam = req.query.quiz_id;
+  if (quizIdParam !== undefined) {
+    const quizId = Number(quizIdParam);
+    if (!Number.isInteger(quizId) || quizId <= 0) {
+      return res.status(400).json({ error: 'Invalid quiz_id' });
+    }
+    const questions = questionRepository.findByQuizId(quizId);
+    return res.json(questions);
+  }
+  const questions = questionRepository.findAll();
+  res.json(questions);
+}
+
+export function createQuestion(req: Request, res: Response) {
+  const {
+    quiz_id,
+    prompt_word = '',
+    question_order,
+    time_limit_sec = 20,
+    base_points = 1000,
+  } = req.body ?? {};
+
+  const quizId = Number(quiz_id);
+  if (!Number.isInteger(quizId) || quizId <= 0) {
+    return res.status(400).json({ error: 'Valid quiz_id is required' });
+  }
+  if (typeof prompt_word !== 'string') {
+    return res.status(400).json({ error: 'prompt_word must be a string' });
+  }
+
+  let orderValue: number | undefined;
+  if (question_order !== undefined) {
+    orderValue = Number(question_order);
+    if (!Number.isInteger(orderValue) || orderValue <= 0) {
+      return res.status(400).json({ error: 'question_order must be a positive integer' });
+    }
+  }
+
+  try {
+    const created = questionRepository.create({
+      quiz_id: quizId,
+      prompt_word,
+      question_order: orderValue,
+      time_limit_sec: Number(time_limit_sec),
+      base_points: Number(base_points),
+    });
+    return res.status(201).json(created);
+  } catch (err) {
+    return res.status(400).json({ error: getErrorMessage(err, 'Failed to create question') });
+  }
+}
+
+export function updateQuestion(req: Request, res: Response) {
+  const questionId = Number(req.params.id);
+  if (!Number.isInteger(questionId) || questionId <= 0) {
+    return res.status(400).json({ error: 'Invalid question id' });
+  }
+  const existing = questionRepository.findById(questionId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Question not found' });
+  }
+
+  const promptWord = req.body?.prompt_word ?? existing.prompt_word;
+
+  let questionOrder: number;
+  if (req.body?.question_order !== undefined) {
+    questionOrder = Number(req.body.question_order);
+  } else {
+    questionOrder = existing.question_order;
+  }
+
+  let timeLimitSec: number;
+  if (req.body?.time_limit_sec !== undefined) {
+    timeLimitSec = Number(req.body.time_limit_sec);
+  } else {
+    timeLimitSec = existing.time_limit_sec;
+  }
+
+  let basePoints: number;
+  if (req.body?.base_points !== undefined) {
+    basePoints = Number(req.body.base_points);
+  } else {
+    basePoints = existing.base_points;
+  }
+
+  if (typeof promptWord !== 'string') {
+    return res.status(400).json({ error: 'prompt_word must be a string' });
+  }
+  if (!Number.isInteger(questionOrder) || questionOrder <= 0) {
+    return res.status(400).json({ error: 'question_order must be a positive integer' });
+  }
+
+  try {
+    const updated = questionRepository.update(questionId, {
+      prompt_word: promptWord,
+      question_order: questionOrder,
+      time_limit_sec: timeLimitSec,
+      base_points: basePoints,
+    });
+    return res.json(updated);
+  } catch (err) {
+    return res.status(400).json({ error: getErrorMessage(err, 'Failed to update question') });
+  }
+}
+
+export function deleteQuestion(req: Request, res: Response) {
+  const questionId = Number(req.params.id);
+  if (!Number.isInteger(questionId) || questionId <= 0) {
+    return res.status(400).json({ error: 'Invalid question id' });
+  }
+  const existing = questionRepository.findById(questionId);
+  if (!existing) {
+    return res.status(404).json({ error: 'Question not found' });
+  }
+
+  try {
+    questionRepository.deleteById(questionId);
+    return res.json({
+      deleted: true,
+      question_id: questionId,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: getErrorMessage(err, 'Failed to delete question') });
+  }
+}

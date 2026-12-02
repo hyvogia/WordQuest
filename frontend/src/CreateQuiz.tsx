@@ -19,17 +19,20 @@ export default function CreateQuiz() {
   const [busy, setBusy] = useState(false);
 
   async function fetchQuestions(signal?: AbortSignal) {
-
     const res = await fetch(
-      `${API_URL}/questions?quiz_id=${DEFAULT_QUIZ_ID}`, 
+      `${API_URL}/questions?quiz_id=${DEFAULT_QUIZ_ID}`,
       { signal }
     );
     if (!res.ok) throw new Error(`Failed to load questions (${res.status})`);
     const data = (await res.json()) as QuizQuestion[];
     setQuestions(data);
-    setActiveIndex((prev) => (
-      data.length === 0 ? 0 : Math.min(prev, data.length - 1)
-    ));
+    setActiveIndex((prev) => {
+      if (data.length === 0) {
+        return 0;
+      } else {
+        return Math.min(prev, data.length - 1);
+      }
+    });
   }
 
   useEffect(() => {
@@ -100,12 +103,30 @@ export default function CreateQuiz() {
       });
       if (!res.ok) throw new Error(`Failed to delete question (${res.status})`);
       setQuestions((prev) => prev.filter((_, idx) => idx !== index));
-      setActiveIndex((prev) => (prev > index ? prev - 1 : Math.min(prev, questions.length - 2)));
+      setActiveIndex((prev) => {
+        if (prev > index) {
+          return prev - 1;
+        } else {
+          return Math.min(prev, questions.length - 2);
+        }
+      });
     } catch (err) {
       console.error("Delete question error:", err);
     } finally {
       setBusy(false);
     }
+  }
+
+  function handlePromptChange(promptWord: string) {
+    setQuestions((prev) =>
+      prev.map((q, idx) => {
+        if (idx === activeIndex) {
+          return { ...q, prompt_word: promptWord };
+        } else {
+          return q;
+        }
+      })
+    );
   }
 
   async function handleSaveQuestion() {
@@ -126,16 +147,26 @@ export default function CreateQuiz() {
       });
       if (!res.ok) throw new Error(`Failed to save question (${res.status})`);
       const updated = (await res.json()) as QuizQuestion;
-      setQuestions((prev) => 
-        prev.map((q) => 
-          (q.question_id === updated.question_id ? updated : q)
-        )
+      setQuestions((prev) =>
+        prev.map((q) => {
+          if (q.question_id === updated.question_id) {
+            return updated;
+          } else {
+            return q;
+          }
+        })
       );
     } catch (err) {
       console.error("Save question error:", err);
     } finally {
       setBusy(false);
     }
+  }
+
+  const activeQuestion = questions[activeIndex];
+  let promptWord = "";
+  if (activeQuestion) {
+    promptWord = activeQuestion.prompt_word;
   }
 
   return (
@@ -152,7 +183,11 @@ export default function CreateQuiz() {
         <aside className="w-48 bg-white border-r border-gray-200 p-3 flex flex-col justify-between shrink-0">
           <div className="space-y-3 overflow-y-auto">
             {questions.map((question, idx) => {
-              const isActive = idx === activeIndex;
+              let slideBorderClass = "border-gray-200 hover:border-gray-300";
+              if (idx === activeIndex) {
+                slideBorderClass = "border-[#1368ce] shadow-sm";
+              }
+
               return (
                 <div key={question.question_id} className="space-y-1">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-700 px-1">
@@ -164,7 +199,7 @@ export default function CreateQuiz() {
                       <button type="button" onClick={() => handleDuplicateQuestion(idx)} disabled={busy} title="Duplicate question" className="hover:text-gray-700 disabled:opacity-30 text-xs"><i className="fa-regular fa-clone" /></button>
                       <button type="button" onClick={() => handleDeleteQuestion(idx)} disabled={busy || questions.length <= 1} title="Delete question" className="hover:text-red-600 disabled:opacity-30 text-xs"><i className="fa-regular fa-trash-can" /></button>
                     </div>
-                    <button type="button" onClick={() => setActiveIndex(idx)} aria-label={`Select question ${idx + 1}`} className={`flex-1 h-20 rounded-md bg-white border-2 transition ${isActive ? "border-[#1368ce] shadow-sm" : "border-gray-200 hover:border-gray-300"}`} />
+                    <button type="button" onClick={() => setActiveIndex(idx)} aria-label={`Select question ${idx + 1}`} className={`flex-1 h-20 rounded-md bg-white border-2 transition ${slideBorderClass}`} />
                   </div>
                 </div>
               );
@@ -175,6 +210,12 @@ export default function CreateQuiz() {
             </div>
           </div>
         </aside>
+
+        <main className="flex-1 p-6">
+          <div className="w-full bg-white rounded-md shadow-sm border border-gray-200 px-6 py-5">
+            <input type="text" value={promptWord} onChange={(e) => handlePromptChange(e.target.value)} disabled={!activeQuestion} placeholder="Click to start typing your question" className="w-full text-center text-2xl font-medium text-gray-800 placeholder-gray-500 focus:outline-none disabled:opacity-50" />
+          </div>
+        </main>
       </div>
     </div>
   );

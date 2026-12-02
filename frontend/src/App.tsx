@@ -7,6 +7,7 @@ import SignUp from "./SignUp";
 import Home from "./Home";
 import HostDashboard from "./HostDashboard";
 import CreateQuiz from "./CreateQuiz";
+import PlayerRoom from "./PlayerRoom";
 import Summary from "./Summary";
 
 function Main() {
@@ -20,6 +21,7 @@ function Main() {
             <Route path="/" element={<Home />} />
             <Route path="/host-dashboard" element={<HostDashboard />} />
             <Route path="/create-quiz" element={<CreateQuiz />} />
+            <Route path="/player-room" element={<PlayerRoom />} />
             <Route path="/signup" element={<SignUp />} />
             {/* <Route path="/game" element={<Game />} /> */}
             <Route path="/summary" element={<Summary />} />

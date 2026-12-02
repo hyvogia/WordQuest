@@ -1,3 +1,24 @@
+import { useState } from "react";
+import PlayerLogin from "./components/PlayerLogin";
+import PlayerPin from "./components/PlayerPin";
+import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
+
+export default function PlayerRoom() {
+  const [nickname, setNickname] = useState("");
+
+  let content = <PlayerLogin onJoin={setNickname} />;
+  if (nickname) {
+    content = <PlayerPin />;
+  }
+
+  return (
+    <div className="min-h-screen bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url(${neonJoiBg})` }}>
+      {content}
+    </div>
+  );
+}
+
+/*
 import { useContext, useEffect, useState } from "react";
 import type { IQuestion } from "./IQuestion";
 import { ScoreContext } from "./ScoresContext";
@@ -183,3 +204,4 @@ export default function Game() {
     );
 
 }
+*/

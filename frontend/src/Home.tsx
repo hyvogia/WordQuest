@@ -12,7 +12,7 @@ export default function Home() {
           aria-label="User avatar"
         /> */}
         <div className="flex items-center gap-4">
-          <p className="text-sm font-medium text-gray-800">Play</p>
+          <Link to="/player-room" className="text-sm font-medium text-gray-800 hover:underline">Play</Link>
           <button
             type="button"
             className="px-4 py-1.5 rounded-md bg-[#26890c] hover:bg-[#1f700a] text-white text-sm font-semibold"

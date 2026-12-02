@@ -30,6 +30,7 @@ export function createQuestion(req: Request, res: Response) {
     question_order,
     time_limit_sec = 20,
     base_points = 1000,
+    image_data = null,
   } = req.body ?? {};
 
   const quizId = Number(quiz_id);
@@ -38,6 +39,9 @@ export function createQuestion(req: Request, res: Response) {
   }
   if (typeof prompt_word !== 'string') {
     return res.status(400).json({ error: 'prompt_word must be a string' });
+  }
+  if (image_data !== null && typeof image_data !== 'string') {
+    return res.status(400).json({ error: 'image_data must be a string or null' });
   }
 
   let orderValue: number | undefined;
@@ -55,6 +59,7 @@ export function createQuestion(req: Request, res: Response) {
       question_order: orderValue,
       time_limit_sec: Number(time_limit_sec),
       base_points: Number(base_points),
+      image_data,
     });
     return res.status(201).json(created);
   } catch (err) {
@@ -95,6 +100,16 @@ export function updateQuestion(req: Request, res: Response) {
     basePoints = existing.base_points;
   }
 
+  let imageData: string | null;
+  if (req.body?.image_data !== undefined) {
+    if (req.body.image_data !== null && typeof req.body.image_data !== 'string') {
+      return res.status(400).json({ error: 'image_data must be a string or null' });
+    }
+    imageData = req.body.image_data;
+  } else {
+    imageData = existing.image_data;
+  }
+
   if (typeof promptWord !== 'string') {
     return res.status(400).json({ error: 'prompt_word must be a string' });
   }
@@ -108,6 +123,7 @@ export function updateQuestion(req: Request, res: Response) {
       question_order: questionOrder,
       time_limit_sec: timeLimitSec,
       base_points: basePoints,
+      image_data: imageData,
     });
     return res.json(updated);
   } catch (err) {

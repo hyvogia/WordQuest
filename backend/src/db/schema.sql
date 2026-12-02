@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS questions (
   question_order INTEGER NOT NULL,
   time_limit_sec INTEGER NOT NULL DEFAULT 20,
   base_points INTEGER NOT NULL DEFAULT 1000,
+  image_data TEXT,
   FOREIGN KEY (quiz_id) REFERENCES quizzes (quiz_id),
   UNIQUE (quiz_id, question_order)
 );

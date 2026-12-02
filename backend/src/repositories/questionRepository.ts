@@ -7,6 +7,7 @@ export interface CreateQuestionInput {
   question_order?: number;
   time_limit_sec: number;
   base_points: number;
+  image_data: string | null;
 }
 
 export interface UpdateQuestionInput {
@@ -14,6 +15,7 @@ export interface UpdateQuestionInput {
   question_order: number;
   time_limit_sec: number;
   base_points: number;
+  image_data: string | null;
 }
 
 const listAllQuestions = db.prepare(`
@@ -23,7 +25,8 @@ const listAllQuestions = db.prepare(`
     prompt_word,
     question_order,
     time_limit_sec,
-    base_points
+    base_points,
+    image_data
   FROM questions
   ORDER BY quiz_id, question_order, question_id
 `);
@@ -34,7 +37,8 @@ const listQuestionsByQuiz = db.prepare(`
     prompt_word,
     question_order,
     time_limit_sec,
-    base_points
+    base_points,
+    image_data
   FROM questions
   WHERE quiz_id = ?
   ORDER BY question_order, question_id
@@ -46,7 +50,8 @@ const findQuestionById = db.prepare(`
     prompt_word,
     question_order,
     time_limit_sec,
-    base_points
+    base_points,
+    image_data
   FROM questions
   WHERE question_id = ?
 `);
@@ -72,9 +77,10 @@ const insertQuestion = db.prepare(`
     prompt_word,
     question_order,
     time_limit_sec,
-    base_points
+    base_points,
+    image_data
   )
-  VALUES (?, ?, ?, ?, ?)
+  VALUES (?, ?, ?, ?, ?, ?)
 `);
 const updateQuestionStmt = db.prepare(`
   UPDATE questions
@@ -82,7 +88,8 @@ const updateQuestionStmt = db.prepare(`
     prompt_word = ?,
     question_order = ?,
     time_limit_sec = ?,
-    base_points = ?
+    base_points = ?,
+    image_data = ?
   WHERE question_id = ?
 `);
 const deleteQuestionAnswers = db.prepare(`
@@ -129,7 +136,8 @@ function create(input: CreateQuestionInput): Question {
       input.prompt_word,
       orderValue,
       input.time_limit_sec,
-      input.base_points
+      input.base_points,
+      input.image_data
     );
     db.exec('COMMIT');
 
@@ -146,6 +154,7 @@ function update(questionId: number, input: UpdateQuestionInput): Question {
     input.question_order,
     input.time_limit_sec,
     input.base_points,
+    input.image_data,
     questionId
   );
   return findQuestionById.get(questionId) as unknown as Question;

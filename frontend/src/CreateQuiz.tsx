@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, DragEvent } from "react";
 import { Link } from "react-router-dom";
 
 // interface AnswerOption {
@@ -18,6 +19,7 @@ interface QuizQuestion {
   question_order: number;
   time_limit_sec: number;
   base_points: number;
+  image_data: string | null;
 }
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -47,6 +49,7 @@ export default function CreateQuiz() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
 
   async function fetchQuestions(signal?: AbortSignal) {
@@ -111,6 +114,7 @@ export default function CreateQuiz() {
           question_order: source.question_order + 1,
           time_limit_sec: source.time_limit_sec,
           base_points: source.base_points,
+          image_data: source.image_data,
         }),
       });
       if (!res.ok) throw new Error(`Failed to duplicate question (${res.status})`);
@@ -175,20 +179,18 @@ export default function CreateQuiz() {
     });
   }
 
-  async function handleSaveQuestion() {
-    if (busy) return;
-    const active = questions[activeIndex];
-    if (!active) return;
+  async function persistQuestion(question: QuizQuestion) {
     setBusy(true);
     try {
-      const res = await fetch(`${API_URL}/questions/${active.question_id}`, {
+      const res = await fetch(`${API_URL}/questions/${question.question_id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt_word: active.prompt_word,
-          question_order: active.question_order,
-          time_limit_sec: active.time_limit_sec,
-          base_points: active.base_points,
+          prompt_word: question.prompt_word,
+          question_order: question.question_order,
+          time_limit_sec: question.time_limit_sec,
+          base_points: question.base_points,
+          image_data: question.image_data,
         }),
       });
       if (!res.ok) throw new Error(`Failed to save question (${res.status})`);
@@ -209,16 +211,84 @@ export default function CreateQuiz() {
     }
   }
 
+  async function handleSaveQuestion() {
+    if (busy) return;
+    const active = questions[activeIndex];
+    if (!active) return;
+    await persistQuestion(active);
+  }
+
+  function fileUploadHandler(file: File) {
+    if (busy) return;
+    const active = questions[activeIndex];
+    if (!active) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Please select an image file.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== "string") return;
+      const updatedQuestion: QuizQuestion = { ...active, image_data: reader.result };
+      updateActiveQuestion(() => updatedQuestion);
+      void persistQuestion(updatedQuestion);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleFileInputChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (file) {
+      fileUploadHandler(file);
+    }
+    e.target.value = "";
+  }
+
+  function handleDrop(e: DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      fileUploadHandler(file);
+    }
+  }
+
+  function handleRemoveImage() {
+    if (busy) return;
+    const active = questions[activeIndex];
+    if (!active) return;
+    const updatedQuestion: QuizQuestion = { ...active, image_data: null };
+    updateActiveQuestion(() => updatedQuestion);
+    void persistQuestion(updatedQuestion);
+  }
+
   const activeQuestion = questions[activeIndex];
   let promptWord = "";
   let timeLimitSec = 20;
+  let imageData: string | null = null;
   // let activeAnswers = createDefaultAnswers();
   if (activeQuestion) {
     promptWord = activeQuestion.prompt_word;
     timeLimitSec = activeQuestion.time_limit_sec;
+    imageData = activeQuestion.image_data;
     // if (answersByQuestionId[activeQuestion.question_id]) {
     //   activeAnswers = answersByQuestionId[activeQuestion.question_id];
     // }
+  }
+
+  let imageContent = (
+    <>
+      <div />
+      <div className="flex flex-col items-center text-center">
+        <i className="fa-regular fa-image text-4xl text-gray-400 mb-3" />
+        <p className="text-sm text-gray-600">Drag and drop image from your computer</p>
+      </div>
+    </>
+  );
+  let removeImageButton = null;
+  if (imageData) {
+    imageContent = <img src={imageData} alt="Question upload preview" className="max-h-48 rounded object-contain" />;
+    removeImageButton = <button type="button" onClick={handleRemoveImage} disabled={!activeQuestion || busy} className="px-3 py-1.5 rounded bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 text-xs font-semibold text-red-600 shadow-xs">Remove</button>;
   }
 
   // function updateActiveAnswers(updater: (answers: AnswerOption[]) => AnswerOption[]) {
@@ -304,7 +374,7 @@ export default function CreateQuiz() {
             <input type="text" value={promptWord} onChange={(e) => handlePromptChange(e.target.value)} disabled={!activeQuestion} placeholder="Click to start typing your question" className="w-full text-center text-2xl font-medium text-gray-800 placeholder-gray-500 focus:outline-none disabled:opacity-50" />
           </div>
 
-          <div className="flex items-start pl-6">
+          <div className="flex flex-col lg:flex-row items-center justify-center gap-16">
             <div className="flex flex-col items-center">
               <span className="text-xs font-semibold text-gray-600 mb-2">Time limit</span>
               <button type="button" onClick={handleCycleTimeLimit} disabled={!activeQuestion} title="Click to change time limit" className="w-14 h-14 rounded-full bg-white border border-gray-200 shadow-sm hover:border-gray-300 disabled:opacity-50 flex flex-col items-center justify-center leading-tight">
@@ -314,14 +384,14 @@ export default function CreateQuiz() {
               <span className="text-[11px] text-gray-500 mt-1.5">(Click to increment)</span>
             </div>
 
-            {/* <div className="w-full max-w-md h-72 border-2 border-dashed border-gray-300 rounded-md bg-white/40 flex flex-col items-center justify-between p-5">
-              <div />
-              <div className="flex flex-col items-center text-center">
-                <i className="fa-regular fa-image text-4xl text-gray-400 mb-3" />
-                <p className="text-sm text-gray-600">Drag and drop image from your computer</p>
+            <div onDragOver={(e) => e.preventDefault()} onDrop={handleDrop} className="w-full max-w-md h-72 border-2 border-dashed border-gray-300 rounded-md bg-white/40 flex flex-col items-center justify-between p-5">
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={handleFileInputChange} className="hidden" />
+              {imageContent}
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => fileInputRef.current?.click()} disabled={!activeQuestion || busy} className="px-3 py-1.5 rounded bg-white hover:bg-gray-50 disabled:opacity-50 border border-gray-300 text-xs font-semibold text-gray-700 shadow-xs">Import image</button>
+                {removeImageButton}
               </div>
-              <button type="button" className="px-3 py-1.5 rounded bg-white hover:bg-gray-50 border border-gray-300 text-xs font-semibold text-gray-700 shadow-xs">Import image</button>
-            </div> */}
+            </div>
           </div>
 
           {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

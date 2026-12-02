@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import HostStartModal from "./components/HostStartModal";
 
 interface QuizCard {
   quiz_id: number;
@@ -18,6 +19,7 @@ export default function HostDashboard() {
   const [quizzes, setQuizzes] = useState<QuizCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [selectedQuizForHost, setSelectedQuizForHost] = useState<QuizCard | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -103,8 +105,9 @@ export default function HostDashboard() {
 
                 <div className="flex items-center justify-between gap-3 pt-2 border-t border-gray-100">
                   <p className="text-xs text-gray-500 truncate">{subtitle}</p>
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     {/* <span className="text-xs text-gray-400">{quiz.created_at}</span> */}
+                    <button type="button" onClick={() => setSelectedQuizForHost(quiz)} className="px-4 py-1 rounded bg-[#26890c] hover:bg-[#1f700a] text-white text-xs font-semibold">Play</button>
                     <Link to={`/create-quiz?quizId=${quiz.quiz_id}`} className="px-4 py-1 rounded bg-[#1368ce] hover:bg-[#0f54a8] text-white text-xs font-semibold">Edit</Link>
                   </div>
                 </div>
@@ -130,6 +133,8 @@ export default function HostDashboard() {
         <aside className="w-56 bg-white border-r border-gray-200 p-4 shrink-0" />
         <main className="flex-1 p-6 max-w-5xl">{listContent}</main>
       </div>
+
+      <HostStartModal quiz={selectedQuizForHost} onClose={() => setSelectedQuizForHost(null)} onHostLive={() => setSelectedQuizForHost(null)} />
     </div>
   );
 }

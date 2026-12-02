@@ -134,7 +134,14 @@ export default function HostDashboard() {
         <main className="flex-1 p-6 max-w-5xl">{listContent}</main>
       </div>
 
-      <HostStartModal quiz={selectedQuizForHost} onClose={() => setSelectedQuizForHost(null)} onHostLive={() => setSelectedQuizForHost(null)} />
+      <HostStartModal
+        quiz={selectedQuizForHost}
+        onClose={() => setSelectedQuizForHost(null)}
+        onHostLive={(quiz) => {
+          setSelectedQuizForHost(null);
+          navigate(`/host-room?quizId=${quiz.quiz_id}`);
+        }}
+      />
     </div>
   );
 }

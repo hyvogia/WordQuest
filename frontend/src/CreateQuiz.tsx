@@ -1,6 +1,16 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
+// interface AnswerOption {
+//   id: string;
+//   label: string;
+//   placeholder: string;
+//   colorClass: string;
+//   shape: "triangle" | "diamond" | "circle" | "square";
+//   text: string;
+//   isCorrect: boolean;
+// }
+
 interface QuizQuestion {
   question_id: number;
   quiz_id: number;
@@ -12,11 +22,32 @@ interface QuizQuestion {
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 const DEFAULT_QUIZ_ID = 1;
+const TIME_OPTIONS = [10, 20, 30, 60];
+
+// const createDefaultAnswers = (): AnswerOption[] => [
+//   { id: "A", label: "Answer 1", placeholder: "Add answer 1", colorClass: "bg-[#e21b3c]", shape: "triangle", text: "", isCorrect: false },
+//   { id: "B", label: "Answer 2", placeholder: "Add answer 2", colorClass: "bg-[#1368ce]", shape: "diamond", text: "", isCorrect: false },
+//   { id: "C", label: "Answer 3", placeholder: "Add answer 3 (optional)", colorClass: "bg-[#d89e00]", shape: "circle", text: "", isCorrect: false },
+//   { id: "D", label: "Answer 4", placeholder: "Add answer 4 (optional)", colorClass: "bg-[#26890c]", shape: "square", text: "", isCorrect: false },
+// ];
+//
+// function ShapeIcon({ shape }: { shape: AnswerOption["shape"] }) {
+//   if (shape === "triangle") {
+//     return <span className="w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[14px] border-b-white" aria-hidden="true" />;
+//   } else if (shape === "diamond") {
+//     return <span className="w-3.5 h-3.5 bg-white rotate-45 block" aria-hidden="true" />;
+//   } else if (shape === "circle") {
+//     return <span className="w-4 h-4 rounded-full bg-white block" aria-hidden="true" />;
+//   } else {
+//     return <span className="w-3.5 h-3.5 bg-white block" aria-hidden="true" />;
+//   }
+// }
 
 export default function CreateQuiz() {
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+  // const [answersByQuestionId, setAnswersByQuestionId] = useState<Record<number, AnswerOption[]>>({});
 
   async function fetchQuestions(signal?: AbortSignal) {
     const res = await fetch(
@@ -117,16 +148,31 @@ export default function CreateQuiz() {
     }
   }
 
-  function handlePromptChange(promptWord: string) {
+  function updateActiveQuestion(updater: (question: QuizQuestion) => QuizQuestion) {
     setQuestions((prev) =>
       prev.map((q, idx) => {
         if (idx === activeIndex) {
-          return { ...q, prompt_word: promptWord };
+          return updater(q);
         } else {
           return q;
         }
       })
     );
+  }
+
+  function handlePromptChange(promptWord: string) {
+    updateActiveQuestion((q) => ({ ...q, prompt_word: promptWord }));
+  }
+
+  function handleCycleTimeLimit() {
+    updateActiveQuestion((q) => {
+      const currentPos = TIME_OPTIONS.indexOf(q.time_limit_sec);
+      let nextPos = 0;
+      if (currentPos !== -1) {
+        nextPos = (currentPos + 1) % TIME_OPTIONS.length;
+      }
+      return { ...q, time_limit_sec: TIME_OPTIONS[nextPos] };
+    });
   }
 
   async function handleSaveQuestion() {
@@ -165,9 +211,51 @@ export default function CreateQuiz() {
 
   const activeQuestion = questions[activeIndex];
   let promptWord = "";
+  let timeLimitSec = 20;
+  // let activeAnswers = createDefaultAnswers();
   if (activeQuestion) {
     promptWord = activeQuestion.prompt_word;
+    timeLimitSec = activeQuestion.time_limit_sec;
+    // if (answersByQuestionId[activeQuestion.question_id]) {
+    //   activeAnswers = answersByQuestionId[activeQuestion.question_id];
+    // }
   }
+
+  // function updateActiveAnswers(updater: (answers: AnswerOption[]) => AnswerOption[]) {
+  //   if (!activeQuestion) return;
+  //   const qId = activeQuestion.question_id;
+  //   setAnswersByQuestionId((prev) => {
+  //     let current = createDefaultAnswers();
+  //     if (prev[qId]) {
+  //       current = prev[qId];
+  //     }
+  //     return { ...prev, [qId]: updater(current) };
+  //   });
+  // }
+  //
+  // function handleAnswerTextChange(answerId: string, text: string) {
+  //   updateActiveAnswers((answers) =>
+  //     answers.map((a) => {
+  //       if (a.id === answerId) {
+  //         return { ...a, text };
+  //       } else {
+  //         return a;
+  //       }
+  //     })
+  //   );
+  // }
+  //
+  // function toggleCorrectAnswer(answerId: string) {
+  //   updateActiveAnswers((answers) =>
+  //     answers.map((a) => {
+  //       if (a.id === answerId) {
+  //         return { ...a, isCorrect: !a.isCorrect };
+  //       } else {
+  //         return { ...a, isCorrect: false };
+  //       }
+  //     })
+  //   );
+  // }
 
   return (
     <div className="min-h-screen bg-[#f2f4f7] flex flex-col">
@@ -211,10 +299,51 @@ export default function CreateQuiz() {
           </div>
         </aside>
 
-        <main className="flex-1 p-6">
+        <main className="flex-1 p-6 flex flex-col gap-8">
           <div className="w-full bg-white rounded-md shadow-sm border border-gray-200 px-6 py-5">
             <input type="text" value={promptWord} onChange={(e) => handlePromptChange(e.target.value)} disabled={!activeQuestion} placeholder="Click to start typing your question" className="w-full text-center text-2xl font-medium text-gray-800 placeholder-gray-500 focus:outline-none disabled:opacity-50" />
           </div>
+
+          <div className="flex items-start pl-6">
+            <div className="flex flex-col items-center">
+              <span className="text-xs font-semibold text-gray-600 mb-2">Time limit</span>
+              <button type="button" onClick={handleCycleTimeLimit} disabled={!activeQuestion} title="Click to change time limit" className="w-14 h-14 rounded-full bg-white border border-gray-200 shadow-sm hover:border-gray-300 disabled:opacity-50 flex flex-col items-center justify-center leading-tight">
+                <span className="text-base font-bold text-gray-800">{timeLimitSec}</span>
+                <span className="text-[11px] text-gray-600">sec</span>
+              </button>
+              <span className="text-[11px] text-gray-500 mt-1.5">(Click to increment)</span>
+            </div>
+
+            {/* <div className="w-full max-w-md h-72 border-2 border-dashed border-gray-300 rounded-md bg-white/40 flex flex-col items-center justify-between p-5">
+              <div />
+              <div className="flex flex-col items-center text-center">
+                <i className="fa-regular fa-image text-4xl text-gray-400 mb-3" />
+                <p className="text-sm text-gray-600">Drag and drop image from your computer</p>
+              </div>
+              <button type="button" className="px-3 py-1.5 rounded bg-white hover:bg-gray-50 border border-gray-300 text-xs font-semibold text-gray-700 shadow-xs">Import image</button>
+            </div> */}
+          </div>
+
+          {/* <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {activeAnswers.map((answer) => {
+              let checkBtnClass = "border-gray-300 text-transparent hover:border-gray-400";
+              if (answer.isCorrect) {
+                checkBtnClass = "bg-[#26890c] border-[#26890c] text-white";
+              }
+
+              return (
+                <div key={answer.id} className="bg-white rounded-md shadow-sm border border-gray-200 p-2 flex items-center gap-3">
+                  <div className={`w-10 h-14 rounded ${answer.colorClass} flex items-center justify-center shrink-0`}>
+                    <ShapeIcon shape={answer.shape} />
+                  </div>
+                  <input type="text" value={answer.text} onChange={(e) => handleAnswerTextChange(answer.id, e.target.value)} disabled={!activeQuestion} placeholder={answer.placeholder} className="flex-1 text-base text-gray-800 placeholder-gray-500 focus:outline-none disabled:opacity-50" />
+                  <button type="button" onClick={() => toggleCorrectAnswer(answer.id)} disabled={!activeQuestion} aria-label={`Mark ${answer.label} as correct`} className={`w-7 h-7 rounded-full border-2 flex items-center justify-center mr-2 transition ${checkBtnClass}`}>
+                    <i className="fa-solid fa-check text-xs" />
+                  </button>
+                </div>
+              );
+            })}
+          </div> */}
         </main>
       </div>
     </div>

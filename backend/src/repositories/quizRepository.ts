@@ -1,6 +1,13 @@
 import { db } from '../db/database.ts';
 import type { Quiz } from '../models/quizModel.ts';
 
+export interface CreateQuizInput {
+  host_user_id: number;
+  title: string;
+  description: string | null;
+  cover_image: string | null;
+}
+
 export interface UpdateQuizInput {
   title: string;
   description: string | null;
@@ -39,6 +46,25 @@ const findQuizById = db.prepare(`
   WHERE q.quiz_id = ?
   GROUP BY q.quiz_id
 `);
+const insertQuizStmt = db.prepare(`
+  INSERT INTO quizzes (
+    host_user_id,
+    title,
+    description,
+    cover_image
+  )
+  VALUES (?, ?, ?, ?)
+`);
+const insertInitialQuestionStmt = db.prepare(`
+  INSERT INTO questions (
+    quiz_id,
+    prompt_word,
+    question_order,
+    time_limit_sec,
+    base_points
+  )
+  VALUES (?, '', 1, 20, 1000)
+`);
 const updateQuizStmt = db.prepare(`
   UPDATE quizzes
   SET
@@ -56,6 +82,25 @@ function findById(quizId: number): Quiz | undefined {
   return findQuizById.get(quizId) as unknown as Quiz | undefined;
 }
 
+function create(input: CreateQuizInput): Quiz {
+  try {
+    db.exec('BEGIN');
+    const result = insertQuizStmt.run(
+      input.host_user_id,
+      input.title,
+      input.description,
+      input.cover_image
+    );
+    const quizId = Number(result.lastInsertRowid);
+    insertInitialQuestionStmt.run(quizId);
+    db.exec('COMMIT');
+    return findQuizById.get(quizId) as unknown as Quiz;
+  } catch (err) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
+    throw err;
+  }
+}
+
 function update(quizId: number, input: UpdateQuizInput): Quiz {
   updateQuizStmt.run(
     input.title,
@@ -69,5 +114,6 @@ function update(quizId: number, input: UpdateQuizInput): Quiz {
 export const quizRepository = {
   findAll,
   findById,
+  create,
   update,
 };

@@ -4,6 +4,7 @@ import PlayerLogin from "./components/PlayerLogin";
 import PlayerPin from "./components/PlayerPin";
 import PlayerLobby from "./components/PlayerLobby";
 import PlayerQuestionView from "./components/PlayerQuestionView";
+import type { PlayerAnswerResult } from "./components/PlayerQuestionView";
 import type { QuizOptionKey } from "./components/QuizOptionShape";
 import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
 
@@ -14,14 +15,17 @@ interface JoinedPlayer {
   session_id: number;
   nickname: string;
   total_score: number;
+  current_streak: number;
 }
 
 interface PlayerLiveState {
   status: "LOBBY" | "IN_PROGRESS" | "FINISHED";
   current_question_index: number;
+  question_phase: "QUESTION" | "RESULTS" | "SCOREBOARD";
   total_questions: number;
   current_question_id: number | null;
-  has_answered: boolean;
+  rank: number;
+  answerResult: PlayerAnswerResult | null;
 }
 
 export default function PlayerRoom() {
@@ -30,9 +34,11 @@ export default function PlayerRoom() {
   const [liveState, setLiveState] = useState<PlayerLiveState>({
     status: "LOBBY",
     current_question_index: 0,
+    question_phase: "QUESTION",
     total_questions: 0,
     current_question_id: null,
-    has_answered: false,
+    rank: 1,
+    answerResult: null,
   });
   const [joinError, setJoinError] = useState("");
   const [joining, setJoining] = useState(false);
@@ -49,19 +55,19 @@ export default function PlayerRoom() {
 
     async function pollState() {
       try {
-        const res = await fetch(
-          `${API_URL}/game-sessions/public/${joinedSessionId}/player/${joinedPlayerId}`
-        );
+        const res = await fetch(`${API_URL}/game-sessions/public/${joinedSessionId}/player/${joinedPlayerId}`);
         if (!res.ok || !mounted) return;
         const data = (await res.json()) as {
           session: {
             status: "LOBBY" | "IN_PROGRESS" | "FINISHED";
             current_question_index: number;
+            question_phase: "QUESTION" | "RESULTS" | "SCOREBOARD";
             total_questions: number;
             current_question_id: number | null;
           };
           player: JoinedPlayer;
-          has_answered: boolean;
+          rank: number;
+          answer: PlayerAnswerResult | null;
         };
 
         setJoinedPlayer(data.player);
@@ -72,9 +78,11 @@ export default function PlayerRoom() {
           return {
             status: data.session.status,
             current_question_index: data.session.current_question_index,
+            question_phase: data.session.question_phase,
             total_questions: data.session.total_questions,
             current_question_id: data.session.current_question_id,
-            has_answered: data.has_answered,
+            rank: data.rank,
+            answerResult: data.answer,
           };
         });
       } catch (err) {
@@ -122,7 +130,7 @@ export default function PlayerRoom() {
   }
 
   async function handleSelectOption(optionKey: QuizOptionKey) {
-    if (!joinedPlayer || !liveState.current_question_id || submittingAnswer || liveState.has_answered) {
+    if (!joinedPlayer || !liveState.current_question_id || submittingAnswer || liveState.answerResult) {
       return;
     }
 
@@ -146,9 +154,13 @@ export default function PlayerRoom() {
         return;
       }
 
-      const payload = data as { player: JoinedPlayer };
+      const payload = data as { answer: PlayerAnswerResult; player: JoinedPlayer; rank: number };
       setJoinedPlayer(payload.player);
-      setLiveState((prev) => ({ ...prev, has_answered: true }));
+      setLiveState((prev) => ({
+        ...prev,
+        rank: payload.rank,
+        answerResult: payload.answer,
+      }));
     } catch (err) {
       console.error("Submit answer error:", err);
       setAnswerError("Failed to connect to server.");
@@ -164,15 +176,20 @@ export default function PlayerRoom() {
 
   let content = <PlayerLogin onJoin={setNickname} />;
   if (joinedPlayer) {
+    let displayedScore = joinedPlayer.total_score;
+    if (liveState.question_phase === "QUESTION" && liveState.answerResult) {
+      displayedScore = Math.max(0, joinedPlayer.total_score - liveState.answerResult.points_awarded);
+    }
+
     if (liveState.status === "IN_PROGRESS" && liveState.current_question_id) {
-      content = <PlayerQuestionView questionNumber={liveState.current_question_index + 1} nickname={joinedPlayer.nickname} score={joinedPlayer.total_score} hasAnswered={liveState.has_answered} submitting={submittingAnswer} error={answerError} onSelectOption={(key) => void handleSelectOption(key)} />;
+      content = <PlayerQuestionView questionNumber={liveState.current_question_index + 1} questionPhase={liveState.question_phase} nickname={joinedPlayer.nickname} score={displayedScore} streak={joinedPlayer.current_streak} rank={liveState.rank} answerResult={liveState.answerResult} submitting={submittingAnswer} error={answerError} onSelectOption={(key) => void handleSelectOption(key)} />;
     } else if (liveState.status === "FINISHED") {
       content = (
         <div className="min-h-screen bg-black/30 flex flex-col justify-between text-white">
           <div />
           <div className="px-4 text-center">
             <h1 className="text-4xl font-extrabold text-white">Game Over!</h1>
-            <p className="text-lg font-semibold text-white/90 mt-2">Final Score: {joinedPlayer.total_score} pts</p>
+            <p className="text-lg font-semibold text-white/90 mt-2">Final Rank: #{liveState.rank} — {joinedPlayer.total_score} pts</p>
             <Link to="/" className="inline-block mt-6 px-6 py-2.5 rounded bg-white text-gray-900 text-sm font-bold shadow">Back to Home</Link>
           </div>
           <footer className="w-full bg-black/45 px-6 py-3 flex items-center justify-between">

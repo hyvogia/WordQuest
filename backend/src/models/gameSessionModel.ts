@@ -1,4 +1,5 @@
 export type SessionStatus = 'LOBBY' | 'IN_PROGRESS' | 'FINISHED';
+export type QuestionPhase = 'QUESTION' | 'RESULTS' | 'SCOREBOARD';
 
 export interface GameSession {
   session_id: number;
@@ -7,6 +8,7 @@ export interface GameSession {
   game_pin: string;
   status: SessionStatus;
   current_question_index: number;
+  question_phase: QuestionPhase;
   question_started_at: string | null;
   created_at: string;
   ended_at: string | null;

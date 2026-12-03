@@ -21,6 +21,7 @@ export function initDatabase() {
 
   ensureColumnExists('quizzes', 'cover_image', 'TEXT');
   ensureColumnExists('questions', 'image_data', 'TEXT');
+  ensureColumnExists('game_sessions', 'question_phase', "TEXT NOT NULL DEFAULT 'QUESTION'");
 
   // Count existing users so seed.sql only runs once on a fresh database
   const row = db.prepare(`

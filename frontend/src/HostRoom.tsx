@@ -1,8 +1,9 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { UsersContext } from "./UsersContext";
 import HostQuestionView from "./components/HostQuestionView";
 import type { HostOptionData, HostQuestionData } from "./components/HostQuestionView";
+import type { QuizOptionKey } from "./components/QuizOptionShape";
 import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
@@ -14,6 +15,7 @@ interface GameSessionData {
   game_pin: string;
   status: "LOBBY" | "IN_PROGRESS" | "FINISHED";
   current_question_index: number;
+  question_phase: "QUESTION" | "RESULTS" | "SCOREBOARD";
   question_started_at: string | null;
 }
 
@@ -22,6 +24,7 @@ interface SessionPlayer {
   session_id: number;
   nickname: string;
   total_score: number;
+  current_streak: number;
 }
 
 interface HostSessionPayload {
@@ -31,6 +34,7 @@ interface HostSessionPayload {
   options: HostOptionData[];
   totalQuestions: number;
   answerCount: number;
+  optionCounts: Record<QuizOptionKey, number>;
 }
 
 export default function HostRoom() {
@@ -60,10 +64,7 @@ export default function HostRoom() {
     async function initRoom() {
       try {
         if (Number.isInteger(rawSessionId) && rawSessionId > 0) {
-          const res = await fetch(`${API_URL}/game-sessions/${rawSessionId}`, {
-            credentials: "include",
-            signal: ac.signal,
-          });
+          const res = await fetch(`${API_URL}/game-sessions/${rawSessionId}`, { credentials: "include", signal: ac.signal });
           if (res.status === 403 || res.status === 404) {
             navigate("/host-dashboard", { replace: true });
             return;
@@ -114,9 +115,7 @@ export default function HostRoom() {
 
     const intervalId = window.setInterval(async () => {
       try {
-        const res = await fetch(`${API_URL}/game-sessions/${activeSessionId}`, {
-          credentials: "include",
-        });
+        const res = await fetch(`${API_URL}/game-sessions/${activeSessionId}`, { credentials: "include" });
         if (!res.ok) return;
         const data = (await res.json()) as HostSessionPayload;
         setPayload(data);
@@ -152,7 +151,25 @@ export default function HostRoom() {
     }
   }
 
-  async function handleNextQuestion() {
+  const handleEndQuestion = useCallback(async () => {
+    if (!activeSessionId) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`${API_URL}/game-sessions/${activeSessionId}/end-question`, {
+        method: "PUT",
+        credentials: "include",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as HostSessionPayload;
+      setPayload(data);
+    } catch (err) {
+      console.error("End question error:", err);
+    } finally {
+      setBusy(false);
+    }
+  }, [activeSessionId]);
+
+  async function handleNext() {
     if (!payload || busy) return;
     setBusy(true);
     try {
@@ -160,11 +177,11 @@ export default function HostRoom() {
         method: "PUT",
         credentials: "include",
       });
-      if (!res.ok) throw new Error(`Failed to advance question (${res.status})`);
+      if (!res.ok) throw new Error(`Failed to advance (${res.status})`);
       const data = (await res.json()) as HostSessionPayload;
       setPayload(data);
     } catch (err) {
-      console.error("Next question error:", err);
+      console.error("Next step error:", err);
     } finally {
       setBusy(false);
     }
@@ -185,7 +202,7 @@ export default function HostRoom() {
   let roomContent = null;
 
   if (session && session.status === "IN_PROGRESS" && payload?.currentQuestion) {
-    roomContent = <HostQuestionView formattedPin={formattedPin} playerCount={players.length} questionIndex={session.current_question_index} totalQuestions={payload.totalQuestions} questionStartedAt={session.question_started_at} question={payload.currentQuestion} options={payload.options} answerCount={payload.answerCount} advancing={busy} onNextQuestion={() => void handleNextQuestion()} />;
+    roomContent = <HostQuestionView formattedPin={formattedPin} playerCount={players.length} players={players} questionIndex={session.current_question_index} totalQuestions={payload.totalQuestions} questionPhase={session.question_phase} questionStartedAt={session.question_started_at} question={payload.currentQuestion} options={payload.options} answerCount={payload.answerCount} optionCounts={payload.optionCounts} advancing={busy} onEndQuestion={() => void handleEndQuestion()} onNext={() => void handleNext()} />;
   } else if (session && session.status === "FINISHED") {
     const sortedPlayers = [...players].sort((a, b) => b.total_score - a.total_score);
     roomContent = (
@@ -199,7 +216,7 @@ export default function HostRoom() {
         <main className="flex-1 flex flex-col items-center justify-center px-6 py-10">
           <div className="w-full max-w-xl bg-white rounded-xl shadow-xl p-8 text-center">
             <h1 className="text-3xl font-extrabold text-gray-900">Quiz Finished!</h1>
-            <p className="text-sm text-gray-600 mt-1">Final Standings</p>
+            <p className="text-sm text-gray-600 mt-1">Final Ranking</p>
 
             <div className="mt-6 space-y-2 text-left">
               {sortedPlayers.map((player, idx) => (

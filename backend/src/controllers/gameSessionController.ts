@@ -1,8 +1,8 @@
 import type { Request, Response } from 'express';
 import { ensureOwnedQuiz, getAuthenticatedUserId } from '../middleware/requireAuth.ts';
-import type { GameSession } from '../models/gameSessionModel.ts';
+import type { GameSession, PlayerAnswer } from '../models/gameSessionModel.ts';
 import type { Question } from '../models/questionModel.ts';
-import type { QuestionOption } from '../models/questionOptionModel.ts';
+import type { OptionKey, QuestionOption } from '../models/questionOptionModel.ts';
 import { gameSessionRepository } from '../repositories/gameSessionRepository.ts';
 import { questionOptionRepository } from '../repositories/questionOptionRepository.ts';
 import { questionRepository } from '../repositories/questionRepository.ts';
@@ -38,11 +38,13 @@ function buildHostSessionPayload(session: GameSession) {
   let currentQuestion: Question | null = null;
   let options: QuestionOption[] = [];
   let answerCount = 0;
+  let optionCounts: Record<OptionKey, number> = { A: 0, B: 0, C: 0, D: 0 };
 
   if (session.status === 'IN_PROGRESS' && questions[session.current_question_index]) {
     currentQuestion = questions[session.current_question_index];
     options = questionOptionRepository.findByQuestionId(currentQuestion.question_id);
     answerCount = gameSessionRepository.countAnswersForQuestion(session.session_id, currentQuestion.question_id);
+    optionCounts = gameSessionRepository.getOptionCountsForQuestion(session.session_id, currentQuestion.question_id);
   }
 
   return {
@@ -52,6 +54,7 @@ function buildHostSessionPayload(session: GameSession) {
     options,
     totalQuestions,
     answerCount,
+    optionCounts,
   };
 }
 
@@ -105,6 +108,23 @@ export function startGameSession(req: Request, res: Response) {
   return res.json(buildHostSessionPayload(updated));
 }
 
+export function endQuestion(req: Request, res: Response) {
+  const sessionId = Number(req.params.id);
+  if (!Number.isInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ error: 'Invalid session id' });
+  }
+
+  const session = ensureOwnedSession(sessionId, getAuthenticatedUserId(req), res);
+  if (!session) return;
+
+  if (session.status !== 'IN_PROGRESS') {
+    return res.status(400).json({ error: 'Game session is not in progress' });
+  }
+
+  const updated = gameSessionRepository.setQuestionPhase(sessionId, 'RESULTS');
+  return res.json(buildHostSessionPayload(updated));
+}
+
 export function nextQuestion(req: Request, res: Response) {
   const sessionId = Number(req.params.id);
   if (!Number.isInteger(sessionId) || sessionId <= 0) {
@@ -115,14 +135,24 @@ export function nextQuestion(req: Request, res: Response) {
   if (!session) return;
 
   const questions = questionRepository.findByQuizId(session.quiz_id);
-  const nextIndex = session.current_question_index + 1;
   const nowIso = new Date().toISOString();
 
   let updated: GameSession;
-  if (nextIndex >= questions.length) {
-    updated = gameSessionRepository.finishSession(sessionId, nowIso);
+  if (session.question_phase === 'QUESTION') {
+    updated = gameSessionRepository.setQuestionPhase(sessionId, 'RESULTS');
+  } else if (session.question_phase === 'RESULTS') {
+    if (session.current_question_index + 1 >= questions.length) {
+      updated = gameSessionRepository.finishSession(sessionId, nowIso);
+    } else {
+      updated = gameSessionRepository.setQuestionPhase(sessionId, 'SCOREBOARD');
+    }
   } else {
-    updated = gameSessionRepository.advanceQuestion(sessionId, nextIndex, nowIso);
+    const nextIndex = session.current_question_index + 1;
+    if (nextIndex >= questions.length) {
+      updated = gameSessionRepository.finishSession(sessionId, nowIso);
+    } else {
+      updated = gameSessionRepository.advanceQuestion(sessionId, nextIndex, nowIso);
+    }
   }
 
   return res.json(buildHostSessionPayload(updated));
@@ -190,13 +220,15 @@ export function getPlayerSessionState(req: Request, res: Response) {
 
   const questions = questionRepository.findByQuizId(session.quiz_id);
   const activeQuestion = questions[session.current_question_index];
+  const rank = gameSessionRepository.getPlayerRank(sessionId, playerId);
 
   let currentQuestionId: number | null = null;
-  let hasAnswered = false;
+  let existingAnswer: PlayerAnswer | undefined;
   if (session.status === 'IN_PROGRESS' && activeQuestion) {
     currentQuestionId = activeQuestion.question_id;
-    hasAnswered = Boolean(
-      gameSessionRepository.findAnswerByPlayerAndQuestion(player.session_player_id, activeQuestion.question_id)
+    existingAnswer = gameSessionRepository.findAnswerByPlayerAndQuestion(
+      player.session_player_id,
+      activeQuestion.question_id
     );
   }
 
@@ -205,11 +237,14 @@ export function getPlayerSessionState(req: Request, res: Response) {
       session_id: session.session_id,
       status: session.status,
       current_question_index: session.current_question_index,
+      question_phase: session.question_phase,
       total_questions: questions.length,
       current_question_id: currentQuestionId,
     },
     player,
-    has_answered: hasAnswered,
+    rank,
+    has_answered: Boolean(existingAnswer),
+    answer: existingAnswer ?? null,
   });
 }
 
@@ -233,8 +268,8 @@ export function submitPlayerAnswer(req: Request, res: Response) {
   if (!session) {
     return res.status(404).json({ error: 'Game session not found' });
   }
-  if (session.status !== 'IN_PROGRESS') {
-    return res.status(400).json({ error: 'Game session is not accepting answers' });
+  if (session.status !== 'IN_PROGRESS' || session.question_phase !== 'QUESTION') {
+    return res.status(400).json({ error: 'This question is no longer accepting answers' });
   }
 
   const player = gameSessionRepository.findPlayerById(playerId);
@@ -287,7 +322,8 @@ export function submitPlayerAnswer(req: Request, res: Response) {
       pointsAwarded,
       nextStreak,
     });
-    return res.status(201).json(result);
+    const rank = gameSessionRepository.getPlayerRank(sessionId, playerId);
+    return res.status(201).json({ ...result, rank });
   } catch (err) {
     console.error('Submit player answer error:', err);
     return res.status(500).json({ error: 'Failed to submit answer' });

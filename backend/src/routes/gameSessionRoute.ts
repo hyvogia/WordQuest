@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createGameSession,
+  endQuestion,
   getGameSession,
   getPlayerSessionState,
   joinGameSession,
@@ -18,4 +19,5 @@ gameSessionRouter.post('/public/:sessionId/answer', submitPlayerAnswer);
 gameSessionRouter.post('/', requireAuth, createGameSession);
 gameSessionRouter.get('/:id', requireAuth, getGameSession);
 gameSessionRouter.put('/:id/start', requireAuth, startGameSession);
+gameSessionRouter.put('/:id/end-question', requireAuth, endQuestion);
 gameSessionRouter.put('/:id/next', requireAuth, nextQuestion);

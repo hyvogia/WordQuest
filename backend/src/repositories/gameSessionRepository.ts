@@ -1,5 +1,6 @@
 import { db } from '../db/database.ts';
-import type { GameSession, PlayerAnswer, SessionPlayer } from '../models/gameSessionModel.ts';
+import type { GameSession, PlayerAnswer, QuestionPhase, SessionPlayer } from '../models/gameSessionModel.ts';
+import type { OptionKey } from '../models/questionOptionModel.ts';
 
 const findSessionByIdStmt = db.prepare(`
   SELECT
@@ -9,6 +10,7 @@ const findSessionByIdStmt = db.prepare(`
     game_pin,
     status,
     current_question_index,
+    question_phase,
     question_started_at,
     created_at,
     ended_at
@@ -24,6 +26,7 @@ const findSessionByPinStmt = db.prepare(`
     game_pin,
     status,
     current_question_index,
+    question_phase,
     question_started_at,
     created_at,
     ended_at
@@ -32,8 +35,8 @@ const findSessionByPinStmt = db.prepare(`
 `);
 
 const insertSessionStmt = db.prepare(`
-  INSERT INTO game_sessions (quiz_id, host_user_id, game_pin, status)
-  VALUES (?, ?, ?, 'LOBBY')
+  INSERT INTO game_sessions (quiz_id, host_user_id, game_pin, status, question_phase)
+  VALUES (?, ?, ?, 'LOBBY', 'QUESTION')
 `);
 
 const startSessionStmt = db.prepare(`
@@ -41,7 +44,14 @@ const startSessionStmt = db.prepare(`
   SET
     status = 'IN_PROGRESS',
     current_question_index = 0,
+    question_phase = 'QUESTION',
     question_started_at = ?
+  WHERE session_id = ?
+`);
+
+const setQuestionPhaseStmt = db.prepare(`
+  UPDATE game_sessions
+  SET question_phase = ?
   WHERE session_id = ?
 `);
 
@@ -49,6 +59,7 @@ const advanceQuestionStmt = db.prepare(`
   UPDATE game_sessions
   SET
     current_question_index = ?,
+    question_phase = 'QUESTION',
     question_started_at = ?
   WHERE session_id = ?
 `);
@@ -73,7 +84,7 @@ const listPlayersStmt = db.prepare(`
     joined_at
   FROM session_players
   WHERE session_id = ?
-  ORDER BY session_player_id
+  ORDER BY total_score DESC, session_player_id ASC
 `);
 
 const findPlayerByNicknameStmt = db.prepare(`
@@ -114,6 +125,15 @@ const countAnswersForQuestionStmt = db.prepare(`
   FROM player_answers pa
   JOIN session_players sp ON sp.session_player_id = pa.session_player_id
   WHERE sp.session_id = ? AND pa.question_id = ?
+`);
+
+const countOptionsForQuestionStmt = db.prepare(`
+  SELECT qo.option_key AS option_key, COUNT(*) AS count
+  FROM player_answers pa
+  JOIN session_players sp ON sp.session_player_id = pa.session_player_id
+  JOIN question_options qo ON qo.option_id = pa.selected_option_id
+  WHERE sp.session_id = ? AND pa.question_id = ?
+  GROUP BY qo.option_key
 `);
 
 const findAnswerByPlayerAndQuestionStmt = db.prepare(`
@@ -169,6 +189,11 @@ function startSession(sessionId: number, startedAtIso: string): GameSession {
   return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
 }
 
+function setQuestionPhase(sessionId: number, phase: QuestionPhase): GameSession {
+  setQuestionPhaseStmt.run(phase, sessionId);
+  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
+}
+
 function advanceQuestion(sessionId: number, nextIndex: number, startedAtIso: string): GameSession {
   advanceQuestionStmt.run(nextIndex, startedAtIso, sessionId);
   return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
@@ -200,6 +225,23 @@ function addPlayer(sessionId: number, nickname: string, userId: number | null = 
 function countAnswersForQuestion(sessionId: number, questionId: number): number {
   const row = countAnswersForQuestionStmt.get(sessionId, questionId) as { count: number } | undefined;
   return row ? row.count : 0;
+}
+
+function getOptionCountsForQuestion(sessionId: number, questionId: number): Record<OptionKey, number> {
+  const counts: Record<OptionKey, number> = { A: 0, B: 0, C: 0, D: 0 };
+  const rows = countOptionsForQuestionStmt.all(sessionId, questionId) as Array<{ option_key: OptionKey; count: number }>;
+  for (const row of rows) {
+    if (row.option_key in counts) {
+      counts[row.option_key] = row.count;
+    }
+  }
+  return counts;
+}
+
+function getPlayerRank(sessionId: number, playerId: number): number {
+  const ranked = listPlayersBySessionId(sessionId);
+  const idx = ranked.findIndex((p) => p.session_player_id === playerId);
+  return idx === -1 ? ranked.length : idx + 1;
 }
 
 function findAnswerByPlayerAndQuestion(sessionPlayerId: number, questionId: number): PlayerAnswer | undefined {
@@ -247,6 +289,7 @@ export const gameSessionRepository = {
   findByPin,
   createSession,
   startSession,
+  setQuestionPhase,
   advanceQuestion,
   finishSession,
   listPlayersBySessionId,
@@ -254,6 +297,8 @@ export const gameSessionRepository = {
   findPlayerBySessionAndNickname,
   addPlayer,
   countAnswersForQuestion,
+  getOptionCountsForQuestion,
+  getPlayerRank,
   findAnswerByPlayerAndQuestion,
   submitAnswer,
 };

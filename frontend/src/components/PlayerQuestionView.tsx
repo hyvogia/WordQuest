@@ -1,11 +1,19 @@
 import { QUIZ_OPTION_THEMES, QuizOptionShape } from "./QuizOptionShape";
 import type { QuizOptionKey } from "./QuizOptionShape";
 
+export interface PlayerAnswerResult {
+  is_correct: number;
+  points_awarded: number;
+}
+
 interface PlayerQuestionViewProps {
   questionNumber: number;
+  questionPhase: "QUESTION" | "RESULTS" | "SCOREBOARD";
   nickname: string;
   score: number;
-  hasAnswered: boolean;
+  streak: number;
+  rank: number;
+  answerResult: PlayerAnswerResult | null;
   submitting?: boolean;
   error?: string;
   onSelectOption: (optionKey: QuizOptionKey) => void;
@@ -13,9 +21,12 @@ interface PlayerQuestionViewProps {
 
 export default function PlayerQuestionView({
   questionNumber,
+  questionPhase,
   nickname,
   score,
-  hasAnswered,
+  streak: _streak,
+  rank: _rank,
+  answerResult,
   submitting = false,
   error = "",
   onSelectOption,
@@ -33,12 +44,38 @@ export default function PlayerQuestionView({
     </div>
   );
 
-  if (hasAnswered) {
+  if (questionPhase === "QUESTION" && answerResult) {
     mainContent = (
       <div className="flex-1 flex flex-col items-center justify-center px-4 text-center">
-        <div className="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center mb-4"><i className="fa-solid fa-check text-3xl text-white" /></div>
-        <h2 className="text-3xl font-extrabold text-white">Answer submitted!</h2>
-        <p className="text-base font-semibold text-white/90 mt-2">Waiting for the next question...</p>
+        <div className="w-24 h-24 rounded-full bg-white/15 border-2 border-white/30 flex items-center justify-center mb-5 shadow-lg"><i className="fa-solid fa-rotate-right animate-spin text-4xl text-white" /></div>
+        <h2 className="text-3xl font-extrabold text-white">Answer submitted</h2>
+        <p className="text-base font-semibold text-white/90 mt-2">Waiting for results...</p>
+      </div>
+    );
+  } else if (questionPhase !== "QUESTION" && answerResult) {
+    const isCorrect = answerResult.is_correct === 1;
+    let heading = "Incorrect";
+    let badgeBg = "bg-[#e21b3c]";
+    let badgeIcon = "fa-solid fa-xmark";
+
+    if (isCorrect) {
+      heading = "Correct";
+      badgeBg = "bg-[#26890c]";
+      badgeIcon = "fa-solid fa-check";
+    }
+
+    mainContent = (
+      <div className="flex-1 flex flex-col items-center justify-center px-4 text-center">
+        <h2 className="text-4xl font-extrabold text-white mb-4">{heading}</h2>
+        <div className={`w-20 h-20 rounded-full ${badgeBg} border-4 border-white flex items-center justify-center shadow-lg`}><i className={`${badgeIcon} text-3xl text-white`} /></div>
+        {/* Answer Streak, points (+points), and podium/rank message hidden */}
+      </div>
+    );
+  } else if (questionPhase !== "QUESTION") {
+    mainContent = (
+      <div className="flex-1 flex flex-col items-center justify-center px-4 text-center">
+        <h2 className="text-4xl font-extrabold text-white mb-4">Time&apos;s up!</h2>
+        <div className="w-20 h-20 rounded-full bg-[#e21b3c] border-4 border-white flex items-center justify-center shadow-lg"><i className="fa-solid fa-xmark text-3xl text-white" /></div>
       </div>
     );
   }

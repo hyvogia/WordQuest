@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS game_sessions (
   game_pin TEXT NOT NULL UNIQUE,
   status TEXT NOT NULL DEFAULT 'LOBBY' CHECK (status IN ('LOBBY', 'IN_PROGRESS', 'FINISHED')),
   current_question_index INTEGER NOT NULL DEFAULT 0,
+  question_phase TEXT NOT NULL DEFAULT 'QUESTION' CHECK (question_phase IN ('QUESTION', 'RESULTS', 'SCOREBOARD')),
   question_started_at TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   ended_at TEXT,

@@ -2,29 +2,51 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 
 interface PlayerPinProps {
-  onJoin?: (pin: string) => void;
+  onJoin?: (pin: string) => void | Promise<void>;
+  onChangeNickname?: () => void;
+  serverError?: string;
+  submitting?: boolean;
 }
 
-export default function PlayerPin({ onJoin }: PlayerPinProps) {
+export default function PlayerPin({ onJoin, onChangeNickname, serverError = "", submitting = false }: PlayerPinProps) {
   const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
+  const [localError, setLocalError] = useState("");
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    const trimmed = pin.trim();
+    const trimmed = pin.replace(/\s+/g, "");
     if (trimmed.length === 0) {
-      setError("Please enter a PIN.");
+      setLocalError("Please enter a PIN.");
       return;
     }
-    setError("");
+    setLocalError("");
     if (onJoin) {
-      onJoin(trimmed);
+      await onJoin(trimmed);
     }
   }
 
+  const displayedError = localError || serverError;
   let errorNode = null;
-  if (error) {
-    errorNode = <p className="text-xs text-red-600 text-center">{error}</p>;
+  if (displayedError) {
+    errorNode = <p className="text-xs text-red-600 text-center">{displayedError}</p>;
+  }
+
+  let changeNicknameNode = null;
+  if (onChangeNickname && serverError) {
+    changeNicknameNode = (
+      <button
+        type="button"
+        onClick={onChangeNickname}
+        className="w-full text-xs font-semibold text-[#1368ce] hover:underline text-center"
+      >
+        Use a different nickname
+      </button>
+    );
+  }
+
+  let buttonLabel = "Join";
+  if (submitting) {
+    buttonLabel = "Joining...";
   }
 
   return (
@@ -47,7 +69,14 @@ export default function PlayerPin({ onJoin }: PlayerPinProps) {
             className="w-full px-3 py-2.5 border-2 border-[#1368ce] rounded text-center text-sm font-bold text-gray-800 placeholder-gray-400 focus:outline-none"
           />
           {errorNode}
-          <button type="submit" className="w-full py-2.5 rounded bg-[#333333] hover:bg-[#222222] text-white text-sm font-bold shadow-xs">Join</button>
+          {changeNicknameNode}
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-2.5 rounded bg-[#333333] hover:bg-[#222222] disabled:opacity-50 text-white text-sm font-bold shadow-xs"
+          >
+            {buttonLabel}
+          </button>
         </form>
       </div>
 

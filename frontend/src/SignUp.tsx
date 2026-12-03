@@ -122,6 +122,10 @@ export default function SignUp() {
 
             {errorNode}
 
+            <p className="text-xs text-gray-600">
+              Already have an account? <Link to="/login" className="font-semibold text-[#1368ce] underline hover:text-[#0f54a8]">Log in</Link>
+            </p>
+
             <button
               type="submit"
               disabled={submitting}

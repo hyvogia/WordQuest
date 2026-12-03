@@ -1,23 +1,37 @@
-import { useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useContext, useEffect, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { UsersContext } from "./UsersContext";
 import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
 
-interface SessionPlayer {
-  id: number;
-  nickname: string;
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+
+interface GameSessionData {
+  session_id: number;
+  quiz_id: number;
+  host_user_id: number;
+  game_pin: string;
+  status: "LOBBY" | "IN_PROGRESS" | "FINISHED";
 }
 
-function generateSixDigitPin(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+interface SessionPlayer {
+  session_player_id: number;
+  session_id: number;
+  nickname: string;
+  total_score: number;
 }
 
 export default function HostRoom() {
-  const [pin] = useState<string>(() => generateSixDigitPin());
-  const [players] = useState<SessionPlayer[]>([]);
-  const [started, setStarted] = useState(false);
+  const [session, setSession] = useState<GameSessionData | null>(null);
+  const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const createdQuizRef = useRef<number | null>(null);
   const { currentUser, sessionLoading } = useContext(UsersContext);
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+
+  const rawSessionId = Number(searchParams.get("sessionId"));
+  const rawQuizId = Number(searchParams.get("quizId"));
 
   useEffect(() => {
     if (!sessionLoading && !currentUser) {
@@ -25,21 +39,122 @@ export default function HostRoom() {
     }
   }, [currentUser, navigate, sessionLoading]);
 
-  const formattedPin = `${pin.slice(0, 3)} ${pin.slice(3)}`;
+  useEffect(() => {
+    if (!currentUser) return;
 
-  function handleStartQuiz() {
-    setStarted(true);
+    const ac = new AbortController();
+
+    async function initRoom() {
+      try {
+        if (Number.isInteger(rawSessionId) && rawSessionId > 0) {
+          const res = await fetch(`${API_URL}/game-sessions/${rawSessionId}`, {
+            credentials: "include",
+            signal: ac.signal,
+          });
+          if (res.status === 403 || res.status === 404) {
+            navigate("/host-dashboard", { replace: true });
+            return;
+          }
+          if (!res.ok) throw new Error(`Failed to load game session (${res.status})`);
+          const data = (await res.json()) as { session: GameSessionData; players: SessionPlayer[] };
+          setSession(data.session);
+          setPlayers(data.players);
+        } else if (Number.isInteger(rawQuizId) && rawQuizId > 0) {
+          if (createdQuizRef.current === rawQuizId) return;
+          createdQuizRef.current = rawQuizId;
+
+          const res = await fetch(`${API_URL}/game-sessions`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ quiz_id: rawQuizId }),
+            signal: ac.signal,
+          });
+          if (res.status === 403 || res.status === 404) {
+            navigate("/host-dashboard", { replace: true });
+            return;
+          }
+          if (!res.ok) throw new Error(`Failed to create game session (${res.status})`);
+          const data = (await res.json()) as { session: GameSessionData; players: SessionPlayer[] };
+          setSession(data.session);
+          setPlayers(data.players);
+          navigate(`/host-room?quizId=${rawQuizId}&sessionId=${data.session.session_id}`, { replace: true });
+        } else {
+          navigate("/host-dashboard", { replace: true });
+        }
+      } catch (err) {
+        if ((err as Error).name !== "AbortError") {
+          console.error("Host room init error:", err);
+        }
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void initRoom();
+    return () => ac.abort();
+  }, [currentUser, navigate, rawQuizId, rawSessionId]);
+
+  useEffect(() => {
+    if (!currentUser || !session) return;
+
+    const sessionId = session.session_id;
+    const intervalId = window.setInterval(async () => {
+      try {
+        const res = await fetch(`${API_URL}/game-sessions/${sessionId}`, {
+          credentials: "include",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as { session: GameSessionData; players: SessionPlayer[] };
+        setSession(data.session);
+        setPlayers(data.players);
+      } catch (err) {
+        console.error("Poll session players error:", err);
+      }
+    }, 1500);
+
+    return () => window.clearInterval(intervalId);
+  }, [currentUser, session?.session_id]);
+
+  async function handleStartQuiz() {
+    if (!session || starting || session.status !== "LOBBY") return;
+    setStarting(true);
+    try {
+      const res = await fetch(`${API_URL}/game-sessions/${session.session_id}/start`, {
+        method: "PUT",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Failed to start game session (${res.status})`);
+      const data = (await res.json()) as { session: GameSessionData; players: SessionPlayer[] };
+      setSession(data.session);
+      setPlayers(data.players);
+    } catch (err) {
+      console.error("Start game session error:", err);
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  if (sessionLoading || !currentUser) {
+    return null;
+  }
+
+  let formattedPin = "--- ---";
+  if (session && session.game_pin.length === 6) {
+    formattedPin = `${session.game_pin.slice(0, 3)} ${session.game_pin.slice(3)}`;
   }
 
   let playersContent = (
     <p className="text-sm font-semibold text-white/90">Waiting for players to join...</p>
   );
-  if (players.length > 0) {
+  if (loading) {
+    playersContent = <p className="text-sm font-semibold text-white/90">Starting game room...</p>;
+  } else if (players.length > 0) {
     playersContent = (
       <div className="flex flex-wrap items-center justify-center gap-3 w-full">
         {players.map((player) => (
           <div
-            key={player.id}
+            key={player.session_player_id}
             className="bg-[#46178f] text-white font-bold text-lg px-6 py-3 rounded shadow-md"
           >
             {player.nickname}
@@ -50,12 +165,8 @@ export default function HostRoom() {
   }
 
   let startLabel = "Start";
-  if (started) {
+  if (starting || (session && session.status === "IN_PROGRESS")) {
     startLabel = "Starting...";
-  }
-
-  if (sessionLoading || !currentUser) {
-    return null;
   }
 
   return (
@@ -91,7 +202,8 @@ export default function HostRoom() {
               <button
                 type="button"
                 onClick={handleStartQuiz}
-                className="px-7 py-2.5 rounded bg-white hover:bg-gray-100 text-gray-900 text-sm font-bold shadow-md"
+                disabled={!session || starting || session.status !== "LOBBY"}
+                className="px-7 py-2.5 rounded bg-white hover:bg-gray-100 disabled:opacity-60 text-gray-900 text-sm font-bold shadow-md"
               >
                 {startLabel}
               </button>

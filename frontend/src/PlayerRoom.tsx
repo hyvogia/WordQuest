@@ -1,14 +1,69 @@
 import { useState } from "react";
 import PlayerLogin from "./components/PlayerLogin";
 import PlayerPin from "./components/PlayerPin";
+import PlayerLobby from "./components/PlayerLobby";
 import neonJoiBg from "./assets/pexels-neon-joi-685205478-18780883.jpg";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
+
+interface JoinedPlayer {
+  session_player_id: number;
+  session_id: number;
+  nickname: string;
+  total_score: number;
+}
 
 export default function PlayerRoom() {
   const [nickname, setNickname] = useState("");
+  const [joinedPlayer, setJoinedPlayer] = useState<JoinedPlayer | null>(null);
+  const [joinError, setJoinError] = useState("");
+  const [joining, setJoining] = useState(false);
+
+  async function handleJoinPin(pin: string) {
+    if (joining) return;
+    setJoining(true);
+    setJoinError("");
+    try {
+      const res = await fetch(`${API_URL}/game-sessions/join`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nickname, game_pin: pin }),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const message = (data && typeof data.error === "string" && data.error) || "Failed to join game room.";
+        setJoinError(message);
+        return;
+      }
+
+      const payload = data as { player: JoinedPlayer };
+      setJoinedPlayer(payload.player);
+    } catch (err) {
+      console.error("Join game session error:", err);
+      setJoinError("Failed to connect to server.");
+    } finally {
+      setJoining(false);
+    }
+  }
+
+  function handleResetNickname() {
+    setNickname("");
+    setJoinError("");
+  }
 
   let content = <PlayerLogin onJoin={setNickname} />;
-  if (nickname) {
-    content = <PlayerPin />;
+  if (joinedPlayer) {
+    content = <PlayerLobby nickname={joinedPlayer.nickname} score={joinedPlayer.total_score} />;
+  } else if (nickname) {
+    content = (
+      <PlayerPin
+        onJoin={handleJoinPin}
+        onChangeNickname={handleResetNickname}
+        serverError={joinError}
+        submitting={joining}
+      />
+    );
   }
 
   return (

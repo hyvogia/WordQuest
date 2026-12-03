@@ -6,6 +6,7 @@ import { quizRouter } from './routes/quizRoute.ts';
 import { questionRouter } from './routes/questionRoute.ts';
 import { questionOptionRouter } from './routes/questionOptionRoute.ts';
 import { userRouter } from './routes/userRoute.ts';
+import { gameSessionRouter } from './routes/gameSessionRoute.ts';
 
 dotenv.config();
 
@@ -43,6 +44,7 @@ app.use('/quizzes', quizRouter);
 app.use('/questions', questionRouter);
 app.use('/question-options', questionOptionRouter);
 app.use('/users', userRouter);
+app.use('/game-sessions', gameSessionRouter);
 
 const port = process.env.PORT ?? 3000;
 app.listen(port, () => console.log(`Listening on http://localhost:${port}`));

@@ -75,6 +75,27 @@ export default function HostDashboard() {
     }
   }
 
+  async function handleHostLive(quiz: { quiz_id: number }) {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch(`${API_URL}/game-sessions`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quiz_id: quiz.quiz_id }),
+      });
+      if (!res.ok) throw new Error(`Failed to start game session (${res.status})`);
+      const data = (await res.json()) as { session: { session_id: number } };
+      setSelectedQuizForHost(null);
+      navigate(`/host-room?quizId=${quiz.quiz_id}&sessionId=${data.session.session_id}`);
+    } catch (err) {
+      console.error("Host live error:", err);
+    } finally {
+      setCreating(false);
+    }
+  }
+
   let listContent = null;
   if (loading) {
     listContent = <p className="text-sm text-gray-500">Loading quizzes...</p>;
@@ -153,10 +174,7 @@ export default function HostDashboard() {
       <HostStartModal
         quiz={selectedQuizForHost}
         onClose={() => setSelectedQuizForHost(null)}
-        onHostLive={(quiz) => {
-          setSelectedQuizForHost(null);
-          navigate(`/host-room?quizId=${quiz.quiz_id}`);
-        }}
+        onHostLive={(quiz) => void handleHostLive(quiz)}
       />
     </div>
   );

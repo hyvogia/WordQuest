@@ -48,25 +48,11 @@ export default function UserAvatarMenu() {
         </div>
 
         <div className="border-t border-gray-100 py-1.5">
-          <Link
-            to="/host-dashboard"
-            onClick={() => setOpen(false)}
-            className="w-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"
-          >
-            <i className="fa-solid fa-sliders text-gray-500 w-4 text-center" />
-            <span>Host Dashboard</span>
-          </Link>
+          <Link to="/host-dashboard" onClick={() => setOpen(false)} className="w-full px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5"><i className="fa-solid fa-sliders text-gray-500 w-4 text-center" /><span>Host Dashboard</span></Link>
         </div>
 
         <div className="border-t border-gray-100 py-1.5">
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full px-4 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5"
-          >
-            <i className="fa-solid fa-arrow-right-from-bracket w-4 text-center" />
-            <span>Sign out</span>
-          </button>
+          <button type="button" onClick={handleSignOut} className="w-full px-4 py-2 text-left text-sm font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5"><i className="fa-solid fa-arrow-right-from-bracket w-4 text-center" /><span>Sign out</span></button>
         </div>
       </div>
     );
@@ -74,15 +60,7 @@ export default function UserAvatarMenu() {
 
   return (
     <div ref={menuRef} className="relative flex items-center">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        aria-label="User avatar menu"
-        aria-expanded={open}
-        className="flex items-center justify-center rounded-full focus:outline-none hover:opacity-90"
-      >
-        <i className="fa-solid fa-circle-user text-3xl text-[#26890c]" />
-      </button>
+      <button type="button" onClick={() => setOpen((prev) => !prev)} aria-label="User avatar menu" aria-expanded={open} className="flex items-center justify-center rounded-full focus:outline-none hover:opacity-90"><i className="fa-solid fa-circle-user text-3xl text-[#26890c]" /></button>
       {popupNode}
     </div>
   );

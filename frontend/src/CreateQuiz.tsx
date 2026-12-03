@@ -68,7 +68,7 @@ function mergeDbOptionsWithDefaults(rows: DbQuestionOption[]): AnswerOption[] {
 
 function ShapeIcon({ shape }: { shape: AnswerOption["shape"] }) {
   if (shape === "triangle") {
-    return <span className="w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[14px] border-b-white" aria-hidden="true" />;
+    return <span className="w-0 h-0 border-l-8 border-l-transparent border-r-8 border-r-transparent border-b-14 border-b-white" aria-hidden="true" />;
   } else if (shape === "diamond") {
     return <span className="w-3.5 h-3.5 bg-white rotate-45 block" aria-hidden="true" />;
   } else if (shape === "circle") {

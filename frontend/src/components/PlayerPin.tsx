@@ -33,15 +33,7 @@ export default function PlayerPin({ onJoin, onChangeNickname, serverError = "", 
 
   let changeNicknameNode = null;
   if (onChangeNickname && serverError) {
-    changeNicknameNode = (
-      <button
-        type="button"
-        onClick={onChangeNickname}
-        className="w-full text-xs font-semibold text-[#1368ce] hover:underline text-center"
-      >
-        Use a different nickname
-      </button>
-    );
+    changeNicknameNode = <button type="button" onClick={onChangeNickname} className="w-full text-xs font-semibold text-[#1368ce] hover:underline text-center">Use a different nickname</button>;
   }
 
   let buttonLabel = "Join";
@@ -58,25 +50,10 @@ export default function PlayerPin({ onJoin, onChangeNickname, serverError = "", 
 
         <form onSubmit={handleSubmit} className="w-full bg-white rounded-md shadow-lg p-4 space-y-3">
           <label htmlFor="player-pin-input" className="block text-xs font-bold text-gray-700 text-center">PIN</label>
-          <input
-            id="player-pin-input"
-            type="text"
-            inputMode="numeric"
-            value={pin}
-            onChange={(e) => setPin(e.target.value)}
-            placeholder="Enter PIN"
-            maxLength={12}
-            className="w-full px-3 py-2.5 border-2 border-[#1368ce] rounded text-center text-sm font-bold text-gray-800 placeholder-gray-400 focus:outline-none"
-          />
+          <input id="player-pin-input" type="text" inputMode="numeric" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="Enter PIN" maxLength={12} className="w-full px-3 py-2.5 border-2 border-[#1368ce] rounded text-center text-sm font-bold text-gray-800 placeholder-gray-400 focus:outline-none" />
           {errorNode}
           {changeNicknameNode}
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-2.5 rounded bg-[#333333] hover:bg-[#222222] disabled:opacity-50 text-white text-sm font-bold shadow-xs"
-          >
-            {buttonLabel}
-          </button>
+          <button type="submit" disabled={submitting} className="w-full py-2.5 rounded bg-[#333333] hover:bg-[#222222] disabled:opacity-50 text-white text-sm font-bold shadow-xs">{buttonLabel}</button>
         </form>
       </div>
 

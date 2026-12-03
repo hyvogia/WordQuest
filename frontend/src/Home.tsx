@@ -36,7 +36,7 @@ export default function Home() {
         </div>
       </nav>
 
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#e6f7fb] via-[#f1fbfd] to-[#d9f3f9] border-b-8 border-[#0b6891]">
+      <section className="relative overflow-hidden bg-linear-to-br from-[#e6f7fb] via-[#f1fbfd] to-[#d9f3f9] border-b-8 border-[#0b6891]">
         <div className="max-w-6xl mx-auto px-6 py-16 md:py-20 grid grid-cols-1 md:grid-cols-2 items-center gap-10">
           <div className="space-y-6">
             <span className="inline-block px-3 py-1 rounded-full bg-white/90 text-[#1368ce] text-xs font-bold tracking-wide uppercase shadow-xs">Live Vocabulary Quiz</span>

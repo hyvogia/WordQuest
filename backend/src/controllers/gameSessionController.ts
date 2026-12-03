@@ -1,6 +1,11 @@
 import type { Request, Response } from 'express';
 import { ensureOwnedQuiz, getAuthenticatedUserId } from '../middleware/requireAuth.ts';
+import type { GameSession } from '../models/gameSessionModel.ts';
+import type { Question } from '../models/questionModel.ts';
+import type { QuestionOption } from '../models/questionOptionModel.ts';
 import { gameSessionRepository } from '../repositories/gameSessionRepository.ts';
+import { questionOptionRepository } from '../repositories/questionOptionRepository.ts';
+import { questionRepository } from '../repositories/questionRepository.ts';
 
 function generateUniquePin(): string {
   for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -25,6 +30,31 @@ function ensureOwnedSession(sessionId: number, hostUserId: number, res: Response
   return session;
 }
 
+function buildHostSessionPayload(session: GameSession) {
+  const players = gameSessionRepository.listPlayersBySessionId(session.session_id);
+  const questions = questionRepository.findByQuizId(session.quiz_id);
+  const totalQuestions = questions.length;
+
+  let currentQuestion: Question | null = null;
+  let options: QuestionOption[] = [];
+  let answerCount = 0;
+
+  if (session.status === 'IN_PROGRESS' && questions[session.current_question_index]) {
+    currentQuestion = questions[session.current_question_index];
+    options = questionOptionRepository.findByQuestionId(currentQuestion.question_id);
+    answerCount = gameSessionRepository.countAnswersForQuestion(session.session_id, currentQuestion.question_id);
+  }
+
+  return {
+    session,
+    players,
+    currentQuestion,
+    options,
+    totalQuestions,
+    answerCount,
+  };
+}
+
 export function createGameSession(req: Request, res: Response) {
   const hostUserId = getAuthenticatedUserId(req);
   const quizId = Number(req.body?.quiz_id);
@@ -38,7 +68,7 @@ export function createGameSession(req: Request, res: Response) {
   try {
     const gamePin = generateUniquePin();
     const session = gameSessionRepository.createSession(quizId, hostUserId, gamePin);
-    return res.status(201).json({ session, players: [] });
+    return res.status(201).json(buildHostSessionPayload(session));
   } catch (err) {
     console.error('Create game session error:', err);
     return res.status(500).json({ error: 'Failed to create game session' });
@@ -54,8 +84,7 @@ export function getGameSession(req: Request, res: Response) {
   const session = ensureOwnedSession(sessionId, getAuthenticatedUserId(req), res);
   if (!session) return;
 
-  const players = gameSessionRepository.listPlayersBySessionId(sessionId);
-  return res.json({ session, players });
+  return res.json(buildHostSessionPayload(session));
 }
 
 export function startGameSession(req: Request, res: Response) {
@@ -67,9 +96,36 @@ export function startGameSession(req: Request, res: Response) {
   const session = ensureOwnedSession(sessionId, getAuthenticatedUserId(req), res);
   if (!session) return;
 
-  const updated = gameSessionRepository.updateStatus(sessionId, 'IN_PROGRESS');
-  const players = gameSessionRepository.listPlayersBySessionId(sessionId);
-  return res.json({ session: updated, players });
+  const questions = questionRepository.findByQuizId(session.quiz_id);
+  if (questions.length === 0) {
+    return res.status(400).json({ error: 'Quiz has no questions to start' });
+  }
+
+  const updated = gameSessionRepository.startSession(sessionId, new Date().toISOString());
+  return res.json(buildHostSessionPayload(updated));
+}
+
+export function nextQuestion(req: Request, res: Response) {
+  const sessionId = Number(req.params.id);
+  if (!Number.isInteger(sessionId) || sessionId <= 0) {
+    return res.status(400).json({ error: 'Invalid session id' });
+  }
+
+  const session = ensureOwnedSession(sessionId, getAuthenticatedUserId(req), res);
+  if (!session) return;
+
+  const questions = questionRepository.findByQuizId(session.quiz_id);
+  const nextIndex = session.current_question_index + 1;
+  const nowIso = new Date().toISOString();
+
+  let updated: GameSession;
+  if (nextIndex >= questions.length) {
+    updated = gameSessionRepository.finishSession(sessionId, nowIso);
+  } else {
+    updated = gameSessionRepository.advanceQuestion(sessionId, nextIndex, nowIso);
+  }
+
+  return res.json(buildHostSessionPayload(updated));
 }
 
 export function joinGameSession(req: Request, res: Response) {
@@ -112,5 +168,128 @@ export function joinGameSession(req: Request, res: Response) {
   } catch (err) {
     console.error('Join game session error:', err);
     return res.status(500).json({ error: 'Failed to join game session' });
+  }
+}
+
+export function getPlayerSessionState(req: Request, res: Response) {
+  const sessionId = Number(req.params.sessionId);
+  const playerId = Number(req.params.playerId);
+  if (!Number.isInteger(sessionId) || sessionId <= 0 || !Number.isInteger(playerId) || playerId <= 0) {
+    return res.status(400).json({ error: 'Invalid session or player id' });
+  }
+
+  const session = gameSessionRepository.findById(sessionId);
+  if (!session) {
+    return res.status(404).json({ error: 'Game session not found' });
+  }
+
+  const player = gameSessionRepository.findPlayerById(playerId);
+  if (!player || player.session_id !== sessionId) {
+    return res.status(404).json({ error: 'Player not found in this session' });
+  }
+
+  const questions = questionRepository.findByQuizId(session.quiz_id);
+  const activeQuestion = questions[session.current_question_index];
+
+  let currentQuestionId: number | null = null;
+  let hasAnswered = false;
+  if (session.status === 'IN_PROGRESS' && activeQuestion) {
+    currentQuestionId = activeQuestion.question_id;
+    hasAnswered = Boolean(
+      gameSessionRepository.findAnswerByPlayerAndQuestion(player.session_player_id, activeQuestion.question_id)
+    );
+  }
+
+  return res.json({
+    session: {
+      session_id: session.session_id,
+      status: session.status,
+      current_question_index: session.current_question_index,
+      total_questions: questions.length,
+      current_question_id: currentQuestionId,
+    },
+    player,
+    has_answered: hasAnswered,
+  });
+}
+
+export function submitPlayerAnswer(req: Request, res: Response) {
+  const sessionId = Number(req.params.sessionId);
+  const playerId = Number(req.body?.session_player_id);
+  const questionId = Number(req.body?.question_id);
+  const optionKey = req.body?.option_key;
+
+  if (!Number.isInteger(sessionId) || sessionId <= 0 || !Number.isInteger(playerId) || playerId <= 0) {
+    return res.status(400).json({ error: 'Invalid session or player id' });
+  }
+  if (!Number.isInteger(questionId) || questionId <= 0) {
+    return res.status(400).json({ error: 'Valid question_id is required' });
+  }
+  if (!['A', 'B', 'C', 'D'].includes(optionKey)) {
+    return res.status(400).json({ error: 'option_key must be A, B, C, or D' });
+  }
+
+  const session = gameSessionRepository.findById(sessionId);
+  if (!session) {
+    return res.status(404).json({ error: 'Game session not found' });
+  }
+  if (session.status !== 'IN_PROGRESS') {
+    return res.status(400).json({ error: 'Game session is not accepting answers' });
+  }
+
+  const player = gameSessionRepository.findPlayerById(playerId);
+  if (!player || player.session_id !== sessionId) {
+    return res.status(404).json({ error: 'Player not found in this session' });
+  }
+
+  const questions = questionRepository.findByQuizId(session.quiz_id);
+  const activeQuestion = questions[session.current_question_index];
+  if (!activeQuestion || activeQuestion.question_id !== questionId) {
+    return res.status(400).json({ error: 'Question is not currently active' });
+  }
+
+  const existingAnswer = gameSessionRepository.findAnswerByPlayerAndQuestion(playerId, questionId);
+  if (existingAnswer) {
+    return res.status(409).json({ error: 'Answer already submitted for this question' });
+  }
+
+  const options = questionOptionRepository.findByQuestionId(questionId);
+  const matchedOption = options.find((opt) => opt.option_key === optionKey);
+  if (!matchedOption) {
+    return res.status(404).json({ error: 'Option not found for this question' });
+  }
+
+  let startedMs = Date.now();
+  if (session.question_started_at) {
+    const parsed = Date.parse(session.question_started_at);
+    if (!Number.isNaN(parsed)) {
+      startedMs = parsed;
+    }
+  }
+  const responseTimeMs = Math.max(0, Date.now() - startedMs);
+
+  let pointsAwarded = 0;
+  let nextStreak = 0;
+  if (matchedOption.is_correct === 1) {
+    const limitMs = Math.max(1000, activeQuestion.time_limit_sec * 1000);
+    const speedFactor = Math.max(0.5, 1 - Math.min(1, responseTimeMs / limitMs) * 0.5);
+    pointsAwarded = Math.round(activeQuestion.base_points * speedFactor);
+    nextStreak = player.current_streak + 1;
+  }
+
+  try {
+    const result = gameSessionRepository.submitAnswer({
+      sessionPlayerId: playerId,
+      questionId,
+      selectedOptionId: matchedOption.option_id,
+      isCorrect: matchedOption.is_correct,
+      responseTimeMs,
+      pointsAwarded,
+      nextStreak,
+    });
+    return res.status(201).json(result);
+  } catch (err) {
+    console.error('Submit player answer error:', err);
+    return res.status(500).json({ error: 'Failed to submit answer' });
   }
 }

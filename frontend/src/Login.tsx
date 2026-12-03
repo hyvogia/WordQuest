@@ -76,8 +76,8 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-[#f7f7f7] relative overflow-hidden flex flex-col">
-      <div className="pointer-events-none fixed -bottom-44 -left-44 w-[520px] h-[520px] rounded-full bg-black/[0.03]" />
-      <div className="pointer-events-none fixed -top-24 -right-24 w-[420px] h-[420px] rotate-45 bg-black/[0.03]" />
+      <div className="pointer-events-none fixed -bottom-44 -left-44 w-130 h-130 rounded-full bg-black/3" />
+      <div className="pointer-events-none fixed -top-24 -right-24 w-105 h-105 rotate-45 bg-black/3" />
 
       <header className="relative z-10 px-6 py-4">
         <Link to="/" className="text-2xl font-extrabold tracking-tight text-[#46178f]">WordQuest</Link>
@@ -89,56 +89,23 @@ export default function Login() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label htmlFor="login-identifier" className="block text-xs font-bold text-gray-800 mb-1.5">
-                Username or email
-              </label>
-              <input
-                id="login-identifier"
-                type="text"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                autoComplete="username"
-                className="w-full px-3 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]"
-              />
+              <label htmlFor="login-identifier" className="block text-xs font-bold text-gray-800 mb-1.5">Username or email</label>
+              <input id="login-identifier" type="text" value={identifier} onChange={(e) => setIdentifier(e.target.value)} autoComplete="username" className="w-full px-3 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]" />
             </div>
 
             <div>
-              <label htmlFor="login-password" className="block text-xs font-bold text-gray-800 mb-1.5">
-                Password
-              </label>
+              <label htmlFor="login-password" className="block text-xs font-bold text-gray-800 mb-1.5">Password</label>
               <div className="relative">
-                <input
-                  id="login-password"
-                  type={passwordInputType}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  className="w-full pl-3 pr-10 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label="Toggle password visibility"
-                  className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-800"
-                >
-                  <i className={eyeIconClass} />
-                </button>
+                <input id="login-password" type={passwordInputType} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className="w-full pl-3 pr-10 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]" />
+                <button type="button" onClick={() => setShowPassword((prev) => !prev)} aria-label="Toggle password visibility" className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-800"><i className={eyeIconClass} /></button>
               </div>
             </div>
 
             {errorNode}
 
-            <p className="text-xs text-gray-600">
-              Don&apos;t have an account? <Link to="/signup" className="font-semibold text-[#1368ce] underline hover:text-[#0f54a8]">Sign up</Link>
-            </p>
+            <p className="text-xs text-gray-600">Don&apos;t have an account? <Link to="/signup" className="font-semibold text-[#1368ce] underline hover:text-[#0f54a8]">Sign up</Link></p>
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className={`w-full py-2.5 rounded text-sm font-bold text-white shadow-xs disabled:opacity-50 ${buttonColorClass}`}
-            >
-              {buttonLabel}
-            </button>
+            <button type="submit" disabled={submitting} className={`w-full py-2.5 rounded text-sm font-bold text-white shadow-xs disabled:opacity-50 ${buttonColorClass}`}>{buttonLabel}</button>
           </form>
         </div>
       </main>

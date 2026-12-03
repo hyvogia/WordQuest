@@ -22,3 +22,14 @@ export interface SessionPlayer {
   is_connected: number;
   joined_at: string;
 }
+
+export interface PlayerAnswer {
+  answer_id: number;
+  session_player_id: number;
+  question_id: number;
+  selected_option_id: number;
+  is_correct: number;
+  response_time_ms: number;
+  points_awarded: number;
+  answered_at: string;
+}

@@ -47,5 +47,5 @@ app.use('/users', userRouter);
 app.use('/game-sessions', gameSessionRouter);
 
 const port = process.env.PORT ?? 3000;
-await initDatabase();
+// await initDatabase();
 app.listen(port, () => console.log(`Listening on http://localhost:${port}`));

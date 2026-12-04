@@ -1,90 +1,108 @@
 import { useState } from "react";
-import { useNavigate } from "react-router";
+import type { FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
 export default function SignUp() {
-    const [name, setName] = useState("");
-    const [pass, setPass] = useState("");
-    const navigate = useNavigate();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-    const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3001/api/v1";
+  const navigate = useNavigate();
 
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const user = name.trim();
-        const pwd = pass.trim();
-        if (!user || !pwd) {
-            alert("Please enter a username and password");
-            return;
-        }
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = username.trim();
+    if (!trimmed || !password) {
+      setError("Please enter a username and password.");
+      return;
+    }
 
-        try {
-            const res = await fetch(`${BASE_URL}/users/${encodeURIComponent(user)}`, { method: "GET" });
+    setError("");
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${API_URL}/users/signup`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: trimmed, password }),
+      });
 
-            if (res.ok) {
-                alert("Username already taken");
-                return;
-            }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const message = (data && typeof data.error === "string" && data.error) || "Failed to sign up.";
+        setError(message);
+        return;
+      }
 
-            if (res.status !== 404) {
-                const txt = await res.text();
-                try {
-                    const data = JSON.parse(txt);
-                    alert("Server error: " + (data.message || txt));
-                } catch {
-                    alert("Server error: " + txt);
-                }
-                return;
-            }
+      navigate("/login");
+    } catch (err) {
+      console.error("SignUp error:", err);
+      setError("Failed to connect to server.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
-            const createRes = await fetch(`${BASE_URL}/users`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ username: user, password: pwd })
-            });
+  let passwordInputType = "password";
+  let eyeIconClass = "fa-regular fa-eye";
+  if (showPassword) {
+    passwordInputType = "text";
+    eyeIconClass = "fa-regular fa-eye-slash";
+  }
 
-            if (!createRes.ok) {
-                const errTxt = await createRes.text();
-                alert("Failed to sign up: " + errTxt);
-                return;
-            }
+  let buttonColorClass = "bg-[#cccccc] hover:bg-[#b5b5b5]";
+  if (username.trim() && password) {
+    buttonColorClass = "bg-[#26890c] hover:bg-[#1f700a]";
+  }
 
-            alert("Sign up successfully!");
-            setName("");
-            setPass("");
-            navigate("/");
-        } catch (err) {
-            console.warn("failed to save user to backend:", err);
-            alert("Network error - check backend is running and URL/port are correct.");
-        }
-    };
+  let buttonLabel = "Sign up";
+  if (submitting) {
+    buttonLabel = "Signing up...";
+  }
 
+  let errorNode = null;
+  if (error) {
+    errorNode = <p className="text-xs font-medium text-red-600">{error}</p>;
+  }
 
-    return (
-        <div className="m-2 flex flex-col items-center justify-center min-h-screen font-sans text-gray-800">
-            <h1 className="text-3xl font-semibold mb-8">Register</h1>
+  return (
+    <div className="min-h-screen bg-[#f7f7f7] relative overflow-hidden flex flex-col">
+      <div className="pointer-events-none fixed -bottom-44 -left-44 w-130 h-130 rounded-full bg-black/3" />
+      <div className="pointer-events-none fixed -top-24 -right-24 w-105 h-105 rotate-45 bg-black/3" />
 
-            <form
-                className="m-2 flex flex-col items-center justify-center space-y-4"
-                onSubmit={handleSubmit}>
-                <input
-                    className="w-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-300 placeholder-gray-400 text-gray-700"
-                    placeholder="Username"
-                    value={name}
-                    onChange={e => setName(e.target.value)}/>
+      <header className="relative z-10 px-6 py-4">
+        <Link to="/" className="text-2xl font-extrabold tracking-tight text-[#46178f]">WordQuest</Link>
+      </header>
 
-                <input
-                    className="w-64 p-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-300 placeholder-gray-400 text-gray-700"
-                    type="password"
-                    placeholder="Password"
-                    value={pass}
-                    onChange={e => setPass(e.target.value)}/>
+      <main className="flex-1 relative z-10 flex items-center justify-center px-4 pb-12">
+        <div className="w-full max-w-md bg-white rounded-lg shadow-md p-8">
+          <h1 className="text-xl font-bold text-gray-900 mb-6">Sign up</h1>
 
-                <button
-                    className="w-32 py-3 rounded-md bg-gray-100 hover:bg-gray-200 text-lg font-medium text-gray-800 shadow-sm mt-4">
-                    Sign Up
-                </button>
-            </form>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="signup-username" className="block text-xs font-bold text-gray-800 mb-1.5">Username</label>
+              <input id="signup-username" type="text" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" className="w-full px-3 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]" />
+            </div>
+
+            <div>
+              <label htmlFor="signup-password" className="block text-xs font-bold text-gray-800 mb-1.5">Password</label>
+              <div className="relative">
+                <input id="signup-password" type={passwordInputType} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" className="w-full pl-3 pr-10 py-2.5 border border-gray-300 rounded text-sm text-gray-900 focus:outline-none focus:border-[#1368ce]" />
+                <button type="button" onClick={() => setShowPassword((prev) => !prev)} aria-label="Toggle password visibility" className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-800"><i className={eyeIconClass} /></button>
+              </div>
+            </div>
+
+            {errorNode}
+
+            <p className="text-xs text-gray-600">Already have an account? <Link to="/login" className="font-semibold text-[#1368ce] underline hover:text-[#0f54a8]">Log in</Link></p>
+
+            <button type="submit" disabled={submitting} className={`w-full py-2.5 rounded text-sm font-bold text-white shadow-xs disabled:opacity-50 ${buttonColorClass}`}>{buttonLabel}</button>
+          </form>
         </div>
-    );
-
+      </main>
+    </div>
+  );
 }

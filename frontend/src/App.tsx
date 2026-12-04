@@ -1,31 +1,29 @@
 import { BrowserRouter, Route, Routes } from "react-router";
-// import { UsersProvider } from "./UsersContext";
-import { ScoreProvider } from "./ScoresContext";
-// import Login from "./Login";
+import { UsersProvider } from "./UsersContext";
+import Login from "./Login";
 import SignUp from "./SignUp";
 // import Game from "./Game";
 import Home from "./Home";
 import HostDashboard from "./HostDashboard";
+import HostRoom from "./HostRoom";
 import CreateQuiz from "./CreateQuiz";
-import Summary from "./Summary";
+import PlayerRoom from "./PlayerRoom";
 
 function Main() {
 
   return (
     <BrowserRouter>
-      {/* <UsersProvider> */}
-        <ScoreProvider>
+      <UsersProvider>
           <Routes>
-            {/* <Route path="/" element={<Login />} /> */}
             <Route path="/" element={<Home />} />
-            <Route path="/host-dashboard" element={<HostDashboard />} />
-            <Route path="/create-quiz" element={<CreateQuiz />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<SignUp />} />
-            {/* <Route path="/game" element={<Game />} /> */}
-            <Route path="/summary" element={<Summary />} />
+            <Route path="/host-dashboard" element={<HostDashboard />} />
+            <Route path="/host-room" element={<HostRoom />} />
+            <Route path="/create-quiz" element={<CreateQuiz />} />
+            <Route path="/player-room" element={<PlayerRoom />} />
           </Routes>
-        </ScoreProvider>
-      {/* </UsersProvider> */}
+      </UsersProvider>
     </BrowserRouter>
   )
 }

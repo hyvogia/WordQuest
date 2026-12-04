@@ -1,1 +1,49 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Pixelify Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+  }
+}
+
+@keyframes rocket-float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes trail-vibrate {
+  0%, 100% {
+    transform: translate(0px, 0px) scaleY(1);
+    opacity: 0.95;
+  }
+  25% {
+    transform: translate(-1.5px, 1.5px) scaleY(1.07);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate(1.5px, -0.5px) scaleY(0.93);
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-1px, 2px) scaleY(1.05);
+    opacity: 0.88;
+  }
+}
+
+.animate-rocket-float {
+  animation: rocket-float var(--float-duration, 3s) ease-in-out var(--float-delay, 0s) infinite;
+}
+
+.animate-trail-vibrate {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: trail-vibrate var(--vibrate-duration, 0.22s) linear var(--vibrate-delay, 0s) infinite;
+}

@@ -1,37 +1,140 @@
+import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+import { Sequelize } from 'sequelize';
+import type { Options, Transaction } from 'sequelize';
 
 const dbDir = import.meta.dirname;
+const dbHost = process.env.DB_HOST || 'localhost';
+const dbPort = Number(process.env.DB_PORT) || 5432;
+const dbUser = process.env.DB_USER || 'postgres';
+const dbPassword = process.env.DB_PASSWORD ?? '';
+const dbName = process.env.DB_NAME || 'wordquest-db';
 
-export const db = new DatabaseSync(path.join(dbDir, 'app.db'));
+const baseOptions: Options = {
+  dialect: 'postgres',
+  logging: false,
+  pool: {
+    max: Number(process.env.DB_POOL_LIMIT) || 10,
+    min: 0,
+    acquire: 30000,
+    idle: 10000,
+  },
+};
 
-function ensureColumnExists(tableName: string, columnName: string, columnDef: string) {
-  // Check table metadata before altering so existing app.db files migrate safely
-  const columns = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
-  const hasColumn = columns.some((col) => col.name === columnName);
-  if (!hasColumn) {
-    db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDef}`);
+if (process.env.DB_SSL === 'true') {
+  baseOptions.dialectOptions = {
+    ssl: {
+      require: true,
+      rejectUnauthorized: false,
+    },
+  };
+}
+
+export const sequelize = process.env.DATABASE_URL
+  ? new Sequelize(process.env.DATABASE_URL, baseOptions)
+  : new Sequelize(dbName, dbUser, dbPassword, {
+      ...baseOptions,
+      host: dbHost,
+      port: dbPort,
+    });
+
+export async function withTransaction<T>(fn: (transaction: Transaction) => Promise<T>): Promise<T> {
+  return sequelize.transaction(fn);
+}
+
+async function ensureDatabaseExists(): Promise<void> {
+  if (process.env.DATABASE_URL) return;
+
+  const client = new pg.Client({
+    host: dbHost,
+    port: dbPort,
+    user: dbUser,
+    password: dbPassword,
+    database: 'postgres',
+  });
+
+  try {
+    await client.connect();
+    const res = await client.query<{ exists: number }>(
+      'SELECT 1 AS exists FROM pg_database WHERE datname = $1',
+      [dbName]
+    );
+    if (res.rowCount === 0) {
+      const safeName = dbName.replace(/"/g, '""');
+      await client.query(`CREATE DATABASE "${safeName}"`);
+    }
+  } finally {
+    await client.end().catch(() => {
+      /* ignore close error */
+    });
   }
 }
 
-export function initDatabase() {
-  const schema = fs.readFileSync(path.join(dbDir, 'schema.sql'), 'utf-8');
-  db.exec(schema);
+async function resetSequences(): Promise<void> {
+  const sequenceTargets: Array<[string, string]> = [
+    ['users', 'user_id'],
+    ['quizzes', 'quiz_id'],
+    ['questions', 'question_id'],
+    ['question_options', 'option_id'],
+    ['game_sessions', 'session_id'],
+    ['session_players', 'session_player_id'],
+    ['player_answers', 'answer_id'],
+  ];
 
-  ensureColumnExists('quizzes', 'cover_image', 'TEXT');
-  ensureColumnExists('questions', 'image_data', 'TEXT');
-  ensureColumnExists('game_sessions', 'question_phase', "TEXT NOT NULL DEFAULT 'QUESTION'");
-
-  // Count existing users so seed.sql only runs once on a fresh database
-  const row = db.prepare(`
-    SELECT COUNT(*) AS count
-    FROM users
-  `).get() as { count: number };
-  if (row.count === 0) {
-    const seed = fs.readFileSync(path.join(dbDir, 'seed.sql'), 'utf-8');
-    db.exec(seed);
+  for (const [table, pk] of sequenceTargets) {
+    await sequelize.query(
+      `
+        SELECT setval(
+          pg_get_serial_sequence('${table}', '${pk}'),
+          COALESCE((SELECT MAX(${pk}) FROM ${table}), 1),
+          (SELECT COUNT(*) > 0 FROM ${table})
+        )
+      `
+    );
   }
 }
 
-initDatabase();
+async function ensureNullableTimestampColumns(): Promise<void> {
+  const timestampColumns: Array<[string, string]> = [
+    ['users', 'created_at'],
+    ['quizzes', 'created_at'],
+    ['game_sessions', 'created_at'],
+    ['session_players', 'joined_at'],
+    ['player_answers', 'answered_at'],
+  ];
+
+  for (const [table, column] of timestampColumns) {
+    await sequelize.query(
+      `
+        ALTER TABLE ${table}
+          ALTER COLUMN ${column} DROP NOT NULL,
+          ALTER COLUMN ${column} SET DEFAULT CURRENT_TIMESTAMP
+      `
+    );
+  }
+}
+
+export async function initDatabase(): Promise<void> {
+  try {
+    await ensureDatabaseExists();
+  } catch (err) {
+    // Managed Postgres (e.g. RDS) may deny connecting to system DB or creating DB when already provisioned
+    console.warn('Skipping CREATE DATABASE step:', err instanceof Error ? err.message : err);
+  }
+
+  await import('./models.ts');
+  await sequelize.authenticate();
+  await sequelize.sync();
+  await ensureNullableTimestampColumns();
+
+  const [countRows] = await sequelize.query('SELECT COUNT(*)::int AS count FROM users');
+  const count = Number((countRows as Array<{ count: number }>)[0]?.count ?? 0);
+  if (count === 0) {
+    const seedSql = fs.readFileSync(path.join(dbDir, 'seed.sql'), 'utf-8');
+    await sequelize.query(seedSql);
+  }
+
+  await resetSequences();
+}

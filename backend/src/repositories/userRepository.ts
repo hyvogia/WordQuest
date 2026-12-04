@@ -1,35 +1,43 @@
-import { db } from '../db/database.ts';
+import { UserModel } from '../db/models.ts';
+import type { UserInstance } from '../db/models.ts';
 import type { User, UserWithPassword } from '../models/userModel.ts';
 
-const findUserByUsernameStmt = db.prepare(`
-  SELECT user_id, username, password_hash, created_at
-  FROM users
-  WHERE username = ?
-`);
-
-const findPublicUserByIdStmt = db.prepare(`
-  SELECT user_id, username, created_at
-  FROM users
-  WHERE user_id = ?
-`);
-
-const insertUserStmt = db.prepare(`
-  INSERT INTO users (username, password_hash)
-  VALUES (?, ?)
-`);
-
-function findByUsername(username: string): UserWithPassword | undefined {
-  return findUserByUsernameStmt.get(username) as unknown as UserWithPassword | undefined;
+function formatTimestamp(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function findById(userId: number): User | undefined {
-  return findPublicUserByIdStmt.get(userId) as unknown as User | undefined;
+function toPublicUser(row: UserInstance): User {
+  return {
+    user_id: row.user_id,
+    username: row.username,
+    created_at: formatTimestamp(row.created_at),
+  };
 }
 
-function create(username: string, passwordHash: string): User {
-  const result = insertUserStmt.run(username, passwordHash);
-  const userId = Number(result.lastInsertRowid);
-  return findPublicUserByIdStmt.get(userId) as unknown as User;
+function toUserWithPassword(row: UserInstance): UserWithPassword {
+  return {
+    ...toPublicUser(row),
+    password_hash: row.password_hash,
+  };
+}
+
+async function findByUsername(username: string): Promise<UserWithPassword | undefined> {
+  const row = await UserModel.findOne({ where: { username } });
+  return row ? toUserWithPassword(row) : undefined;
+}
+
+async function findById(userId: number): Promise<User | undefined> {
+  const row = await UserModel.findByPk(userId);
+  return row ? toPublicUser(row) : undefined;
+}
+
+async function create(username: string, passwordHash: string): Promise<User> {
+  const created = await UserModel.create({
+    username,
+    password_hash: passwordHash,
+  });
+  return toPublicUser(created);
 }
 
 export const userRepository = {

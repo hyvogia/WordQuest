@@ -1,251 +1,249 @@
-import { db } from '../db/database.ts';
+import { withTransaction } from '../db/database.ts';
+import {
+  GameSessionModel,
+  PlayerAnswerModel,
+  QuestionOptionModel,
+  SessionPlayerModel,
+} from '../db/models.ts';
+import type {
+  GameSessionInstance,
+  PlayerAnswerInstance,
+  QuestionOptionInstance,
+  SessionPlayerInstance,
+} from '../db/models.ts';
 import type { GameSession, PlayerAnswer, QuestionPhase, SessionPlayer } from '../models/gameSessionModel.ts';
 import type { OptionKey } from '../models/questionOptionModel.ts';
 
-const findSessionByIdStmt = db.prepare(`
-  SELECT
-    session_id,
-    quiz_id,
-    host_user_id,
-    game_pin,
-    status,
-    current_question_index,
-    question_phase,
-    question_started_at,
-    created_at,
-    ended_at
-  FROM game_sessions
-  WHERE session_id = ?
-`);
+function formatTimestamp(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  return value instanceof Date ? value.toISOString() : String(value);
+}
 
-const findSessionByPinStmt = db.prepare(`
-  SELECT
-    session_id,
-    quiz_id,
-    host_user_id,
-    game_pin,
-    status,
-    current_question_index,
-    question_phase,
-    question_started_at,
-    created_at,
-    ended_at
-  FROM game_sessions
-  WHERE game_pin = ?
-`);
+function toSessionDto(row: GameSessionInstance): GameSession {
+  return {
+    session_id: row.session_id,
+    quiz_id: row.quiz_id,
+    host_user_id: row.host_user_id,
+    game_pin: row.game_pin,
+    status: row.status,
+    current_question_index: row.current_question_index,
+    question_phase: row.question_phase,
+    question_started_at: row.question_started_at,
+    created_at: formatTimestamp(row.created_at),
+    ended_at: row.ended_at,
+  };
+}
 
-const insertSessionStmt = db.prepare(`
-  INSERT INTO game_sessions (quiz_id, host_user_id, game_pin, status, question_phase)
-  VALUES (?, ?, ?, 'LOBBY', 'QUESTION')
-`);
+function toPlayerDto(row: SessionPlayerInstance): SessionPlayer {
+  return {
+    session_player_id: row.session_player_id,
+    session_id: row.session_id,
+    user_id: row.user_id,
+    nickname: row.nickname,
+    total_score: row.total_score,
+    current_streak: row.current_streak,
+    is_connected: row.is_connected,
+    joined_at: formatTimestamp(row.joined_at),
+  };
+}
 
-const startSessionStmt = db.prepare(`
-  UPDATE game_sessions
-  SET
-    status = 'IN_PROGRESS',
-    current_question_index = 0,
-    question_phase = 'QUESTION',
-    question_started_at = ?
-  WHERE session_id = ?
-`);
+function toAnswerDto(row: PlayerAnswerInstance): PlayerAnswer {
+  return {
+    answer_id: row.answer_id,
+    session_player_id: row.session_player_id,
+    question_id: row.question_id,
+    selected_option_id: row.selected_option_id,
+    is_correct: row.is_correct,
+    response_time_ms: row.response_time_ms,
+    points_awarded: row.points_awarded,
+    answered_at: formatTimestamp(row.answered_at),
+  };
+}
 
-const setQuestionPhaseStmt = db.prepare(`
-  UPDATE game_sessions
-  SET question_phase = ?
-  WHERE session_id = ?
-`);
+async function findById(sessionId: number): Promise<GameSession | undefined> {
+  const row = await GameSessionModel.findByPk(sessionId);
+  return row ? toSessionDto(row) : undefined;
+}
 
-const advanceQuestionStmt = db.prepare(`
-  UPDATE game_sessions
-  SET
-    current_question_index = ?,
-    question_phase = 'QUESTION',
-    question_started_at = ?
-  WHERE session_id = ?
-`);
+async function findByPin(gamePin: string): Promise<GameSession | undefined> {
+  const row = await GameSessionModel.findOne({ where: { game_pin: gamePin } });
+  return row ? toSessionDto(row) : undefined;
+}
 
-const finishSessionStmt = db.prepare(`
-  UPDATE game_sessions
-  SET
-    status = 'FINISHED',
-    ended_at = ?
-  WHERE session_id = ?
-`);
+async function createSession(quizId: number, hostUserId: number, gamePin: string): Promise<GameSession> {
+  const created = await GameSessionModel.create({
+    quiz_id: quizId,
+    host_user_id: hostUserId,
+    game_pin: gamePin,
+    status: 'LOBBY',
+    question_phase: 'QUESTION',
+    question_started_at: null,
+    ended_at: null,
+  });
+  return toSessionDto(created);
+}
 
-const listPlayersStmt = db.prepare(`
-  SELECT
-    session_player_id,
-    session_id,
-    user_id,
+async function startSession(sessionId: number, startedAtIso: string): Promise<GameSession> {
+  await GameSessionModel.update(
+    {
+      status: 'IN_PROGRESS',
+      current_question_index: 0,
+      question_phase: 'QUESTION',
+      question_started_at: startedAtIso,
+    },
+    { where: { session_id: sessionId } }
+  );
+  const updated = await findById(sessionId);
+  if (!updated) {
+    throw new Error('Failed to load started game session');
+  }
+  return updated;
+}
+
+async function setQuestionPhase(sessionId: number, phase: QuestionPhase): Promise<GameSession> {
+  await GameSessionModel.update(
+    { question_phase: phase },
+    { where: { session_id: sessionId } }
+  );
+  const updated = await findById(sessionId);
+  if (!updated) {
+    throw new Error('Failed to load updated game session');
+  }
+  return updated;
+}
+
+async function advanceQuestion(sessionId: number, nextIndex: number, startedAtIso: string): Promise<GameSession> {
+  await GameSessionModel.update(
+    {
+      current_question_index: nextIndex,
+      question_phase: 'QUESTION',
+      question_started_at: startedAtIso,
+    },
+    { where: { session_id: sessionId } }
+  );
+  const updated = await findById(sessionId);
+  if (!updated) {
+    throw new Error('Failed to load updated game session');
+  }
+  return updated;
+}
+
+async function finishSession(sessionId: number, endedAtIso: string): Promise<GameSession> {
+  await GameSessionModel.update(
+    {
+      status: 'FINISHED',
+      ended_at: endedAtIso,
+    },
+    { where: { session_id: sessionId } }
+  );
+  const updated = await findById(sessionId);
+  if (!updated) {
+    throw new Error('Failed to load finished game session');
+  }
+  return updated;
+}
+
+async function listPlayersBySessionId(sessionId: number): Promise<SessionPlayer[]> {
+  const rows = await SessionPlayerModel.findAll({
+    where: { session_id: sessionId },
+    order: [
+      ['total_score', 'DESC'],
+      ['session_player_id', 'ASC'],
+    ],
+  });
+  return rows.map(toPlayerDto);
+}
+
+async function findPlayerById(playerId: number): Promise<SessionPlayer | undefined> {
+  const row = await SessionPlayerModel.findByPk(playerId);
+  return row ? toPlayerDto(row) : undefined;
+}
+
+async function findPlayerBySessionAndNickname(
+  sessionId: number,
+  nickname: string
+): Promise<SessionPlayer | undefined> {
+  const row = await SessionPlayerModel.findOne({
+    where: { session_id: sessionId, nickname },
+  });
+  return row ? toPlayerDto(row) : undefined;
+}
+
+async function addPlayer(sessionId: number, nickname: string, userId: number | null = null): Promise<SessionPlayer> {
+  const created = await SessionPlayerModel.create({
+    session_id: sessionId,
+    user_id: userId,
     nickname,
-    total_score,
-    current_streak,
-    is_connected,
-    joined_at
-  FROM session_players
-  WHERE session_id = ?
-  ORDER BY total_score DESC, session_player_id ASC
-`);
-
-const findPlayerByNicknameStmt = db.prepare(`
-  SELECT
-    session_player_id,
-    session_id,
-    user_id,
-    nickname,
-    total_score,
-    current_streak,
-    is_connected,
-    joined_at
-  FROM session_players
-  WHERE session_id = ? AND nickname = ?
-`);
-
-const findPlayerByIdStmt = db.prepare(`
-  SELECT
-    session_player_id,
-    session_id,
-    user_id,
-    nickname,
-    total_score,
-    current_streak,
-    is_connected,
-    joined_at
-  FROM session_players
-  WHERE session_player_id = ?
-`);
-
-const insertPlayerStmt = db.prepare(`
-  INSERT INTO session_players (session_id, user_id, nickname)
-  VALUES (?, ?, ?)
-`);
-
-const countAnswersForQuestionStmt = db.prepare(`
-  SELECT COUNT(*) AS count
-  FROM player_answers pa
-  JOIN session_players sp ON sp.session_player_id = pa.session_player_id
-  WHERE sp.session_id = ? AND pa.question_id = ?
-`);
-
-const countOptionsForQuestionStmt = db.prepare(`
-  SELECT qo.option_key AS option_key, COUNT(*) AS count
-  FROM player_answers pa
-  JOIN session_players sp ON sp.session_player_id = pa.session_player_id
-  JOIN question_options qo ON qo.option_id = pa.selected_option_id
-  WHERE sp.session_id = ? AND pa.question_id = ?
-  GROUP BY qo.option_key
-`);
-
-const findAnswerByPlayerAndQuestionStmt = db.prepare(`
-  SELECT
-    answer_id,
-    session_player_id,
-    question_id,
-    selected_option_id,
-    is_correct,
-    response_time_ms,
-    points_awarded,
-    answered_at
-  FROM player_answers
-  WHERE session_player_id = ? AND question_id = ?
-`);
-
-const insertPlayerAnswerStmt = db.prepare(`
-  INSERT INTO player_answers (
-    session_player_id,
-    question_id,
-    selected_option_id,
-    is_correct,
-    response_time_ms,
-    points_awarded
-  )
-  VALUES (?, ?, ?, ?, ?, ?)
-`);
-
-const updatePlayerScoreStmt = db.prepare(`
-  UPDATE session_players
-  SET
-    total_score = total_score + ?,
-    current_streak = ?
-  WHERE session_player_id = ?
-`);
-
-function findById(sessionId: number): GameSession | undefined {
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession | undefined;
+  });
+  return toPlayerDto(created);
 }
 
-function findByPin(gamePin: string): GameSession | undefined {
-  return findSessionByPinStmt.get(gamePin) as unknown as GameSession | undefined;
+async function countAnswersForQuestion(sessionId: number, questionId: number): Promise<number> {
+  return PlayerAnswerModel.count({
+    where: { question_id: questionId },
+    include: [
+      {
+        model: SessionPlayerModel,
+        as: 'player',
+        required: true,
+        where: { session_id: sessionId },
+        attributes: [],
+      },
+    ],
+  });
 }
 
-function createSession(quizId: number, hostUserId: number, gamePin: string): GameSession {
-  const result = insertSessionStmt.run(quizId, hostUserId, gamePin);
-  const sessionId = Number(result.lastInsertRowid);
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
-}
+type AnswerWithOption = PlayerAnswerInstance & {
+  selectedOption?: Pick<QuestionOptionInstance, 'option_key'>;
+};
 
-function startSession(sessionId: number, startedAtIso: string): GameSession {
-  startSessionStmt.run(startedAtIso, sessionId);
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
-}
-
-function setQuestionPhase(sessionId: number, phase: QuestionPhase): GameSession {
-  setQuestionPhaseStmt.run(phase, sessionId);
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
-}
-
-function advanceQuestion(sessionId: number, nextIndex: number, startedAtIso: string): GameSession {
-  advanceQuestionStmt.run(nextIndex, startedAtIso, sessionId);
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
-}
-
-function finishSession(sessionId: number, endedAtIso: string): GameSession {
-  finishSessionStmt.run(endedAtIso, sessionId);
-  return findSessionByIdStmt.get(sessionId) as unknown as GameSession;
-}
-
-function listPlayersBySessionId(sessionId: number): SessionPlayer[] {
-  return listPlayersStmt.all(sessionId) as unknown as SessionPlayer[];
-}
-
-function findPlayerById(playerId: number): SessionPlayer | undefined {
-  return findPlayerByIdStmt.get(playerId) as unknown as SessionPlayer | undefined;
-}
-
-function findPlayerBySessionAndNickname(sessionId: number, nickname: string): SessionPlayer | undefined {
-  return findPlayerByNicknameStmt.get(sessionId, nickname) as unknown as SessionPlayer | undefined;
-}
-
-function addPlayer(sessionId: number, nickname: string, userId: number | null = null): SessionPlayer {
-  const result = insertPlayerStmt.run(sessionId, userId, nickname);
-  const playerId = Number(result.lastInsertRowid);
-  return findPlayerByIdStmt.get(playerId) as unknown as SessionPlayer;
-}
-
-function countAnswersForQuestion(sessionId: number, questionId: number): number {
-  const row = countAnswersForQuestionStmt.get(sessionId, questionId) as { count: number } | undefined;
-  return row ? row.count : 0;
-}
-
-function getOptionCountsForQuestion(sessionId: number, questionId: number): Record<OptionKey, number> {
+async function getOptionCountsForQuestion(
+  sessionId: number,
+  questionId: number
+): Promise<Record<OptionKey, number>> {
   const counts: Record<OptionKey, number> = { A: 0, B: 0, C: 0, D: 0 };
-  const rows = countOptionsForQuestionStmt.all(sessionId, questionId) as Array<{ option_key: OptionKey; count: number }>;
+  const rows = (await PlayerAnswerModel.findAll({
+    where: { question_id: questionId },
+    include: [
+      {
+        model: SessionPlayerModel,
+        as: 'player',
+        required: true,
+        where: { session_id: sessionId },
+        attributes: [],
+      },
+      {
+        model: QuestionOptionModel,
+        as: 'selectedOption',
+        required: true,
+        attributes: ['option_key'],
+      },
+    ],
+  })) as AnswerWithOption[];
+
   for (const row of rows) {
-    if (row.option_key in counts) {
-      counts[row.option_key] = row.count;
+    const key = row.selectedOption?.option_key;
+    if (key && key in counts) {
+      counts[key] += 1;
     }
   }
   return counts;
 }
 
-function getPlayerRank(sessionId: number, playerId: number): number {
-  const ranked = listPlayersBySessionId(sessionId);
+async function getPlayerRank(sessionId: number, playerId: number): Promise<number> {
+  const ranked = await listPlayersBySessionId(sessionId);
   const idx = ranked.findIndex((p) => p.session_player_id === playerId);
   return idx === -1 ? ranked.length : idx + 1;
 }
 
-function findAnswerByPlayerAndQuestion(sessionPlayerId: number, questionId: number): PlayerAnswer | undefined {
-  return findAnswerByPlayerAndQuestionStmt.get(sessionPlayerId, questionId) as unknown as PlayerAnswer | undefined;
+async function findAnswerByPlayerAndQuestion(
+  sessionPlayerId: number,
+  questionId: number
+): Promise<PlayerAnswer | undefined> {
+  const row = await PlayerAnswerModel.findOne({
+    where: { session_player_id: sessionPlayerId, question_id: questionId },
+  });
+  return row ? toAnswerDto(row) : undefined;
 }
 
 export interface SubmitAnswerInput {
@@ -258,30 +256,38 @@ export interface SubmitAnswerInput {
   nextStreak: number;
 }
 
-function submitAnswer(input: SubmitAnswerInput): { answer: PlayerAnswer; player: SessionPlayer } {
-  try {
-    db.exec('BEGIN');
-    const result = insertPlayerAnswerStmt.run(
-      input.sessionPlayerId,
-      input.questionId,
-      input.selectedOptionId,
-      input.isCorrect,
-      input.responseTimeMs,
-      input.pointsAwarded
+async function submitAnswer(input: SubmitAnswerInput): Promise<{ answer: PlayerAnswer; player: SessionPlayer }> {
+  return withTransaction(async (transaction) => {
+    const createdAnswer = await PlayerAnswerModel.create(
+      {
+        session_player_id: input.sessionPlayerId,
+        question_id: input.questionId,
+        selected_option_id: input.selectedOptionId,
+        is_correct: input.isCorrect,
+        response_time_ms: input.responseTimeMs,
+        points_awarded: input.pointsAwarded,
+      },
+      { transaction }
     );
-    updatePlayerScoreStmt.run(input.pointsAwarded, input.nextStreak, input.sessionPlayerId);
-    db.exec('COMMIT');
 
-    const answerId = Number(result.lastInsertRowid);
-    const answer = db
-      .prepare('SELECT * FROM player_answers WHERE answer_id = ?')
-      .get(answerId) as unknown as PlayerAnswer;
-    const player = findPlayerByIdStmt.get(input.sessionPlayerId) as unknown as SessionPlayer;
-    return { answer, player };
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-    throw err;
-  }
+    const playerRow = await SessionPlayerModel.findByPk(input.sessionPlayerId, { transaction });
+    if (!playerRow) {
+      throw new Error('Player not found');
+    }
+
+    await playerRow.update(
+      {
+        total_score: playerRow.total_score + input.pointsAwarded,
+        current_streak: input.nextStreak,
+      },
+      { transaction }
+    );
+
+    return {
+      answer: toAnswerDto(createdAnswer),
+      player: toPlayerDto(playerRow),
+    };
+  });
 }
 
 export const gameSessionRepository = {

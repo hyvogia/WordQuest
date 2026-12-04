@@ -28,8 +28,8 @@ export function getAuthenticatedUserId(req: Request): number {
 }
 
 /** Ensures a quiz exists and belongs to the authenticated host; sends 404/403 and returns null otherwise. */
-export function ensureOwnedQuiz(quizId: number, hostUserId: number, res: Response): Quiz | null {
-  const quiz = quizRepository.findById(quizId);
+export async function ensureOwnedQuiz(quizId: number, hostUserId: number, res: Response): Promise<Quiz | null> {
+  const quiz = await quizRepository.findById(quizId);
   if (!quiz) {
     res.status(404).json({ error: 'Quiz not found' });
     return null;

@@ -15,49 +15,46 @@ function getErrorMessage(err: unknown, fallback: string): string {
   }
 }
 
-export function getQuestionOptions(req: Request, res: Response) {
+export async function getQuestionOptions(req: Request, res: Response) {
   const hostUserId = getAuthenticatedUserId(req);
-  const questionIdParam = req.query.question_id;
-  if (questionIdParam !== undefined) {
-    const questionId = Number(questionIdParam);
-    if (!Number.isInteger(questionId) || questionId <= 0) {
-      return res.status(400).json({ error: 'Invalid question_id' });
+  try {
+    const questionIdParam = req.query.question_id;
+    if (questionIdParam !== undefined) {
+      const questionId = Number(questionIdParam);
+      if (!Number.isInteger(questionId) || questionId <= 0) {
+        return res.status(400).json({ error: 'Invalid question_id' });
+      }
+      const existingQuestion = await questionRepository.findById(questionId);
+      if (!existingQuestion) {
+        return res.status(404).json({ error: 'Question not found' });
+      }
+      const ownedQuiz = await ensureOwnedQuiz(existingQuestion.quiz_id, hostUserId, res);
+      if (!ownedQuiz) return;
+      return res.json(await questionOptionRepository.findByQuestionId(questionId));
     }
-    const existingQuestion = questionRepository.findById(questionId);
-    if (!existingQuestion) {
-      return res.status(404).json({ error: 'Question not found' });
-    }
-    const ownedQuiz = ensureOwnedQuiz(existingQuestion.quiz_id, hostUserId, res);
-    if (!ownedQuiz) return;
-    return res.json(questionOptionRepository.findByQuestionId(questionId));
-  }
 
-  const quizIdParam = req.query.quiz_id;
-  if (quizIdParam !== undefined) {
-    const quizId = Number(quizIdParam);
-    if (!Number.isInteger(quizId) || quizId <= 0) {
-      return res.status(400).json({ error: 'Invalid quiz_id' });
+    const quizIdParam = req.query.quiz_id;
+    if (quizIdParam !== undefined) {
+      const quizId = Number(quizIdParam);
+      if (!Number.isInteger(quizId) || quizId <= 0) {
+        return res.status(400).json({ error: 'Invalid quiz_id' });
+      }
+      const ownedQuiz = await ensureOwnedQuiz(quizId, hostUserId, res);
+      if (!ownedQuiz) return;
+      return res.json(await questionOptionRepository.findByQuizId(quizId));
     }
-    const ownedQuiz = ensureOwnedQuiz(quizId, hostUserId, res);
-    if (!ownedQuiz) return;
-    return res.json(questionOptionRepository.findByQuizId(quizId));
-  }
 
-  return res.json(questionOptionRepository.findByHostUserId(hostUserId));
+    return res.json(await questionOptionRepository.findByHostUserId(hostUserId));
+  } catch (err) {
+    return res.status(500).json({ error: getErrorMessage(err, 'Failed to fetch question options') });
+  }
 }
 
-export function saveOptionsForQuestion(req: Request, res: Response) {
+export async function saveOptionsForQuestion(req: Request, res: Response) {
   const questionId = Number(req.params.questionId);
   if (!Number.isInteger(questionId) || questionId <= 0) {
     return res.status(400).json({ error: 'Invalid questionId' });
   }
-
-  const existingQuestion = questionRepository.findById(questionId);
-  if (!existingQuestion) {
-    return res.status(404).json({ error: 'Question not found' });
-  }
-  const ownedQuiz = ensureOwnedQuiz(existingQuestion.quiz_id, getAuthenticatedUserId(req), res);
-  if (!ownedQuiz) return;
 
   const rawOptions = req.body?.options;
   if (!Array.isArray(rawOptions) || rawOptions.length === 0) {
@@ -87,7 +84,14 @@ export function saveOptionsForQuestion(req: Request, res: Response) {
   }
 
   try {
-    const saved = questionOptionRepository.upsertManyForQuestion(questionId, normalized);
+    const existingQuestion = await questionRepository.findById(questionId);
+    if (!existingQuestion) {
+      return res.status(404).json({ error: 'Question not found' });
+    }
+    const ownedQuiz = await ensureOwnedQuiz(existingQuestion.quiz_id, getAuthenticatedUserId(req), res);
+    if (!ownedQuiz) return;
+
+    const saved = await questionOptionRepository.upsertManyForQuestion(questionId, normalized);
     return res.json(saved);
   } catch (err) {
     return res.status(400).json({ error: getErrorMessage(err, 'Failed to save question options') });

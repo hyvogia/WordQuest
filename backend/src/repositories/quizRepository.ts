@@ -1,4 +1,6 @@
-import { db } from '../db/database.ts';
+import { withTransaction } from '../db/database.ts';
+import { QuestionModel, QuizModel, UserModel } from '../db/models.ts';
+import type { QuestionInstance, QuizInstance, UserInstance } from '../db/models.ts';
 import type { Quiz } from '../models/quizModel.ts';
 
 export interface CreateQuizInput {
@@ -14,122 +16,107 @@ export interface UpdateQuizInput {
   cover_image: string | null;
 }
 
-const listAllQuizzes = db.prepare(`
-  SELECT
-    q.quiz_id,
-    q.host_user_id,
-    u.username AS host_username,
-    q.title,
-    q.description,
-    q.cover_image,
-    COUNT(qs.question_id) AS question_count,
-    q.created_at
-  FROM quizzes q
-  JOIN users u ON u.user_id = q.host_user_id
-  LEFT JOIN questions qs ON qs.quiz_id = q.quiz_id
-  GROUP BY q.quiz_id
-  ORDER BY q.quiz_id
-`);
-const listQuizzesByHost = db.prepare(`
-  SELECT
-    q.quiz_id,
-    q.host_user_id,
-    u.username AS host_username,
-    q.title,
-    q.description,
-    q.cover_image,
-    COUNT(qs.question_id) AS question_count,
-    q.created_at
-  FROM quizzes q
-  JOIN users u ON u.user_id = q.host_user_id
-  LEFT JOIN questions qs ON qs.quiz_id = q.quiz_id
-  WHERE q.host_user_id = ?
-  GROUP BY q.quiz_id
-  ORDER BY q.quiz_id
-`);
-const findQuizById = db.prepare(`
-  SELECT
-    q.quiz_id,
-    q.host_user_id,
-    u.username AS host_username,
-    q.title,
-    q.description,
-    q.cover_image,
-    COUNT(qs.question_id) AS question_count,
-    q.created_at
-  FROM quizzes q
-  JOIN users u ON u.user_id = q.host_user_id
-  LEFT JOIN questions qs ON qs.quiz_id = q.quiz_id
-  WHERE q.quiz_id = ?
-  GROUP BY q.quiz_id
-`);
-const insertQuizStmt = db.prepare(`
-  INSERT INTO quizzes (
-    host_user_id,
-    title,
-    description,
-    cover_image
-  )
-  VALUES (?, ?, ?, ?)
-`);
-const insertInitialQuestionStmt = db.prepare(`
-  INSERT INTO questions (
-    quiz_id,
-    prompt_word,
-    question_order,
-    time_limit_sec,
-    base_points
-  )
-  VALUES (?, '', 1, 20, 1000)
-`);
-const updateQuizStmt = db.prepare(`
-  UPDATE quizzes
-  SET
-    title = ?,
-    description = ?,
-    cover_image = ?
-  WHERE quiz_id = ?
-`);
+type QuizWithRelations = QuizInstance & {
+  host?: Pick<UserInstance, 'username'>;
+  questions?: Array<Pick<QuestionInstance, 'question_id'>>;
+};
 
-function findAll(): Quiz[] {
-  return listAllQuizzes.all() as unknown as Quiz[];
+function formatTimestamp(value: Date | string | null | undefined): string {
+  if (!value) return '';
+  return value instanceof Date ? value.toISOString() : String(value);
 }
 
-function findByHostUserId(hostUserId: number): Quiz[] {
-  return listQuizzesByHost.all(hostUserId) as unknown as Quiz[];
+function toQuizDto(row: QuizWithRelations): Quiz {
+  return {
+    quiz_id: row.quiz_id,
+    host_user_id: row.host_user_id,
+    host_username: row.host?.username ?? '',
+    title: row.title,
+    description: row.description,
+    cover_image: row.cover_image,
+    question_count: row.questions ? row.questions.length : 0,
+    created_at: formatTimestamp(row.created_at),
+  };
 }
 
-function findById(quizId: number): Quiz | undefined {
-  return findQuizById.get(quizId) as unknown as Quiz | undefined;
+const QUIZ_INCLUDES = [
+  { model: UserModel, as: 'host', attributes: ['username'] },
+  { model: QuestionModel, as: 'questions', attributes: ['question_id'] },
+];
+
+async function findAll(): Promise<Quiz[]> {
+  const rows = (await QuizModel.findAll({
+    include: QUIZ_INCLUDES,
+    order: [['quiz_id', 'ASC']],
+  })) as QuizWithRelations[];
+  return rows.map(toQuizDto);
 }
 
-function create(input: CreateQuizInput): Quiz {
-  try {
-    db.exec('BEGIN');
-    const result = insertQuizStmt.run(
-      input.host_user_id,
-      input.title,
-      input.description,
-      input.cover_image
+async function findByHostUserId(hostUserId: number): Promise<Quiz[]> {
+  const rows = (await QuizModel.findAll({
+    where: { host_user_id: hostUserId },
+    include: QUIZ_INCLUDES,
+    order: [['quiz_id', 'ASC']],
+  })) as QuizWithRelations[];
+  return rows.map(toQuizDto);
+}
+
+async function findById(quizId: number): Promise<Quiz | undefined> {
+  const row = (await QuizModel.findByPk(quizId, {
+    include: QUIZ_INCLUDES,
+  })) as QuizWithRelations | null;
+  return row ? toQuizDto(row) : undefined;
+}
+
+async function create(input: CreateQuizInput): Promise<Quiz> {
+  const quizId = await withTransaction(async (transaction) => {
+    const createdQuiz = await QuizModel.create(
+      {
+        host_user_id: input.host_user_id,
+        title: input.title,
+        description: input.description,
+        cover_image: input.cover_image,
+      },
+      { transaction }
     );
-    const quizId = Number(result.lastInsertRowid);
-    insertInitialQuestionStmt.run(quizId);
-    db.exec('COMMIT');
-    return findQuizById.get(quizId) as unknown as Quiz;
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-    throw err;
+
+    await QuestionModel.create(
+      {
+        quiz_id: createdQuiz.quiz_id,
+        prompt_word: '',
+        question_order: 1,
+        time_limit_sec: 20,
+        base_points: 1000,
+        image_data: null,
+      },
+      { transaction }
+    );
+
+    return createdQuiz.quiz_id;
+  });
+
+  const created = await findById(quizId);
+  if (!created) {
+    throw new Error('Failed to load created quiz');
   }
+  return created;
 }
 
-function update(quizId: number, input: UpdateQuizInput): Quiz {
-  updateQuizStmt.run(
-    input.title,
-    input.description,
-    input.cover_image,
-    quizId
+async function update(quizId: number, input: UpdateQuizInput): Promise<Quiz> {
+  await QuizModel.update(
+    {
+      title: input.title,
+      description: input.description,
+      cover_image: input.cover_image,
+    },
+    { where: { quiz_id: quizId } }
   );
-  return findQuizById.get(quizId) as unknown as Quiz;
+
+  const updated = await findById(quizId);
+  if (!updated) {
+    throw new Error('Failed to load updated quiz');
+  }
+  return updated;
 }
 
 export const quizRepository = {

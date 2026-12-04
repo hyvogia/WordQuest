@@ -1,4 +1,7 @@
-import { db } from '../db/database.ts';
+import { Op } from 'sequelize';
+import { withTransaction } from '../db/database.ts';
+import { PlayerAnswerModel, QuestionModel, QuestionOptionModel, QuizModel } from '../db/models.ts';
+import type { QuestionInstance } from '../db/models.ts';
 import type { Question } from '../models/questionModel.ts';
 
 export interface CreateQuestionInput {
@@ -18,177 +21,136 @@ export interface UpdateQuestionInput {
   image_data: string | null;
 }
 
-const listAllQuestions = db.prepare(`
-  SELECT
-    question_id,
-    quiz_id,
-    prompt_word,
-    question_order,
-    time_limit_sec,
-    base_points,
-    image_data
-  FROM questions
-  ORDER BY quiz_id, question_order, question_id
-`);
-const listQuestionsByHost = db.prepare(`
-  SELECT
-    q.question_id,
-    q.quiz_id,
-    q.prompt_word,
-    q.question_order,
-    q.time_limit_sec,
-    q.base_points,
-    q.image_data
-  FROM questions q
-  JOIN quizzes qz ON qz.quiz_id = q.quiz_id
-  WHERE qz.host_user_id = ?
-  ORDER BY q.quiz_id, q.question_order, q.question_id
-`);
-const listQuestionsByQuiz = db.prepare(`
-  SELECT
-    question_id,
-    quiz_id,
-    prompt_word,
-    question_order,
-    time_limit_sec,
-    base_points,
-    image_data
-  FROM questions
-  WHERE quiz_id = ?
-  ORDER BY question_order, question_id
-`);
-const findQuestionById = db.prepare(`
-  SELECT
-    question_id,
-    quiz_id,
-    prompt_word,
-    question_order,
-    time_limit_sec,
-    base_points,
-    image_data
-  FROM questions
-  WHERE question_id = ?
-`);
-const getNextQuestionOrder = db.prepare(`
-  SELECT
-    COALESCE(MAX(question_order), 0) + 1 AS next_order
-  FROM questions
-  WHERE quiz_id = ?
-`);
-const shiftOrdersUpTemp = db.prepare(`
-  UPDATE questions
-  SET question_order = question_order + 100000
-  WHERE quiz_id = ? AND question_order >= ?
-`);
-const shiftOrdersDownFinal = db.prepare(`
-  UPDATE questions
-  SET question_order = question_order - 99999
-  WHERE quiz_id = ? AND question_order >= 100000
-`);
-const insertQuestion = db.prepare(`
-  INSERT INTO questions (
-    quiz_id,
-    prompt_word,
-    question_order,
-    time_limit_sec,
-    base_points,
-    image_data
-  )
-  VALUES (?, ?, ?, ?, ?, ?)
-`);
-const updateQuestionStmt = db.prepare(`
-  UPDATE questions
-  SET
-    prompt_word = ?,
-    question_order = ?,
-    time_limit_sec = ?,
-    base_points = ?,
-    image_data = ?
-  WHERE question_id = ?
-`);
-const deleteQuestionAnswers = db.prepare(`
-  DELETE FROM player_answers
-  WHERE question_id = ?
-`);
-const deleteQuestionOptions = db.prepare(`
-  DELETE FROM question_options
-  WHERE question_id = ?
-`);
-const deleteQuestionStmt = db.prepare(`
-  DELETE FROM questions
-  WHERE question_id = ?
-`);
-
-function findAll(): Question[] {
-  return listAllQuestions.all() as unknown as Question[];
+function toQuestionDto(row: QuestionInstance): Question {
+  return {
+    question_id: row.question_id,
+    quiz_id: row.quiz_id,
+    prompt_word: row.prompt_word,
+    question_order: row.question_order,
+    time_limit_sec: row.time_limit_sec,
+    base_points: row.base_points,
+    image_data: row.image_data,
+  };
 }
 
-function findByHostUserId(hostUserId: number): Question[] {
-  return listQuestionsByHost.all(hostUserId) as unknown as Question[];
+async function findAll(): Promise<Question[]> {
+  const rows = await QuestionModel.findAll({
+    order: [
+      ['quiz_id', 'ASC'],
+      ['question_order', 'ASC'],
+      ['question_id', 'ASC'],
+    ],
+  });
+  return rows.map(toQuestionDto);
 }
 
-function findByQuizId(quizId: number): Question[] {
-  return listQuestionsByQuiz.all(quizId) as unknown as Question[];
+async function findByHostUserId(hostUserId: number): Promise<Question[]> {
+  const rows = await QuestionModel.findAll({
+    include: [
+      {
+        model: QuizModel,
+        as: 'quiz',
+        required: true,
+        where: { host_user_id: hostUserId },
+        attributes: [],
+      },
+    ],
+    order: [
+      ['quiz_id', 'ASC'],
+      ['question_order', 'ASC'],
+      ['question_id', 'ASC'],
+    ],
+  });
+  return rows.map(toQuestionDto);
 }
 
-function findById(questionId: number): Question | undefined {
-  return findQuestionById.get(questionId) as unknown as Question | undefined;
+async function findByQuizId(quizId: number): Promise<Question[]> {
+  const rows = await QuestionModel.findAll({
+    where: { quiz_id: quizId },
+    order: [
+      ['question_order', 'ASC'],
+      ['question_id', 'ASC'],
+    ],
+  });
+  return rows.map(toQuestionDto);
 }
 
-function create(input: CreateQuestionInput): Question {
-  try {
-    db.exec('BEGIN');
+async function findById(questionId: number): Promise<Question | undefined> {
+  const row = await QuestionModel.findByPk(questionId);
+  return row ? toQuestionDto(row) : undefined;
+}
+
+async function create(input: CreateQuestionInput): Promise<Question> {
+  const created = await withTransaction(async (transaction) => {
     let orderValue: number;
     if (input.question_order !== undefined) {
       orderValue = input.question_order;
-      // Two-step shift prevents transient UNIQUE(quiz_id, question_order) collisions in SQLite
-      shiftOrdersUpTemp.run(input.quiz_id, orderValue);
-      shiftOrdersDownFinal.run(input.quiz_id);
+      // Two-step shift prevents transient UNIQUE(quiz_id, question_order) collisions
+      await QuestionModel.increment('question_order', {
+        by: 100000,
+        where: {
+          quiz_id: input.quiz_id,
+          question_order: { [Op.gte]: orderValue },
+        },
+        transaction,
+      });
+      await QuestionModel.decrement('question_order', {
+        by: 99999,
+        where: {
+          quiz_id: input.quiz_id,
+          question_order: { [Op.gte]: 100000 },
+        },
+        transaction,
+      });
     } else {
-      const row = getNextQuestionOrder.get(input.quiz_id) as { next_order: number };
-      orderValue = row.next_order;
+      const maxOrder = await QuestionModel.max<number, QuestionInstance>('question_order', {
+        where: { quiz_id: input.quiz_id },
+        transaction,
+      });
+      orderValue = (Number.isFinite(maxOrder) ? Number(maxOrder) : 0) + 1;
     }
 
-    const result = insertQuestion.run(
-      input.quiz_id,
-      input.prompt_word,
-      orderValue,
-      input.time_limit_sec,
-      input.base_points,
-      input.image_data
+    return QuestionModel.create(
+      {
+        quiz_id: input.quiz_id,
+        prompt_word: input.prompt_word,
+        question_order: orderValue,
+        time_limit_sec: input.time_limit_sec,
+        base_points: input.base_points,
+        image_data: input.image_data,
+      },
+      { transaction }
     );
-    db.exec('COMMIT');
+  });
 
-    return findQuestionById.get(Number(result.lastInsertRowid)) as unknown as Question;
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-    throw err;
-  }
+  return toQuestionDto(created);
 }
 
-function update(questionId: number, input: UpdateQuestionInput): Question {
-  updateQuestionStmt.run(
-    input.prompt_word,
-    input.question_order,
-    input.time_limit_sec,
-    input.base_points,
-    input.image_data,
-    questionId
+async function update(questionId: number, input: UpdateQuestionInput): Promise<Question> {
+  await QuestionModel.update(
+    {
+      prompt_word: input.prompt_word,
+      question_order: input.question_order,
+      time_limit_sec: input.time_limit_sec,
+      base_points: input.base_points,
+      image_data: input.image_data,
+    },
+    { where: { question_id: questionId } }
   );
-  return findQuestionById.get(questionId) as unknown as Question;
+
+  const updated = await findById(questionId);
+  if (!updated) {
+    throw new Error('Failed to load updated question');
+  }
+  return updated;
 }
 
-function deleteById(questionId: number): void {
-  try {
-    db.exec('BEGIN');
-    deleteQuestionAnswers.run(questionId);
-    deleteQuestionOptions.run(questionId);
-    deleteQuestionStmt.run(questionId);
-    db.exec('COMMIT');
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch { /* ignore rollback error */ }
-    throw err;
-  }
+async function deleteById(questionId: number): Promise<void> {
+  await withTransaction(async (transaction) => {
+    await PlayerAnswerModel.destroy({ where: { question_id: questionId }, transaction });
+    await QuestionOptionModel.destroy({ where: { question_id: questionId }, transaction });
+    await QuestionModel.destroy({ where: { question_id: questionId }, transaction });
+  });
 }
 
 export const questionRepository = {

@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import session from 'express-session';
-import './db/database.ts';
+import { initDatabase } from './db/database.ts';
 import { quizRouter } from './routes/quizRoute.ts';
 import { questionRouter } from './routes/questionRoute.ts';
 import { questionOptionRouter } from './routes/questionOptionRoute.ts';
@@ -47,4 +47,5 @@ app.use('/users', userRouter);
 app.use('/game-sessions', gameSessionRouter);
 
 const port = process.env.PORT ?? 3000;
+await initDatabase();
 app.listen(port, () => console.log(`Listening on http://localhost:${port}`));

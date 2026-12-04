@@ -1,16 +1,18 @@
 -- Default Users
-INSERT OR IGNORE INTO users (user_id, username, password_hash) VALUES
+INSERT INTO users (user_id, username, password_hash) VALUES
   (1, 'andrew4821@gmail.com', '$2b$10$F3Zm8tk8HH2Z6vnF9jP3ZePzz8dWIG31fSnKQd3Ao8tIhJDgx0rF2'),
   (2, 'bill7394@gmail.com', '$2b$10$stjeUvKLuUCEtJvjUgPkH.HMA8B5D1AopWRFVMN0dhzxmx5Bv.s0u'),
-  (3, 'carol5162@gmail.com', '$2b$10$T/LGjT.BYlwzVKc4HwBYyuEZ/XfkfAcFsnyCNRs1ukBlXoaYvpGXC');
+  (3, 'carol5162@gmail.com', '$2b$10$T/LGjT.BYlwzVKc4HwBYyuEZ/XfkfAcFsnyCNRs1ukBlXoaYvpGXC')
+ON CONFLICT (user_id) DO NOTHING;
 
 -- Default Quizzes
-INSERT OR IGNORE INTO quizzes (quiz_id, host_user_id, title, description) VALUES
+INSERT INTO quizzes (quiz_id, host_user_id, title, description) VALUES
   (1, 1, 'US Citizenship Basics', 'Test your knowledge of 4 basic US civics and citizenship questions.'),
-  (2, 1, 'Global Geography Quiz', 'Explore world oceans, capitals, continents, and rivers in 4 questions.');
+  (2, 1, 'Global Geography Quiz', 'Explore world oceans, capitals, continents, and rivers in 4 questions.')
+ON CONFLICT (quiz_id) DO NOTHING;
 
 -- Default Questions
-INSERT OR IGNORE INTO questions (question_id, quiz_id, prompt_word, question_order, time_limit_sec, base_points) VALUES
+INSERT INTO questions (question_id, quiz_id, prompt_word, question_order, time_limit_sec, base_points) VALUES
   (1, 1, 'What is the supreme law of the land in the United States?', 1, 20, 1000),
   (2, 1, 'How many stars are on the United States flag?', 2, 20, 1000),
   (3, 1, 'Who was the first President of the United States?', 3, 20, 1000),
@@ -18,10 +20,11 @@ INSERT OR IGNORE INTO questions (question_id, quiz_id, prompt_word, question_ord
   (5, 2, 'What is the largest ocean on Earth?', 1, 20, 1000),
   (6, 2, 'Which country has the capital city Tokyo?', 2, 20, 1000),
   (7, 2, 'On which continent is the Sahara Desert located?', 3, 20, 1000),
-  (8, 2, 'Which river flows through Cairo, Egypt?', 4, 20, 1000);
+  (8, 2, 'Which river flows through Cairo, Egypt?', 4, 20, 1000)
+ON CONFLICT (question_id) DO NOTHING;
 
 -- Default Question Options
-INSERT OR IGNORE INTO question_options (option_id, question_id, option_key, option_text, is_correct) VALUES
+INSERT INTO question_options (option_id, question_id, option_key, option_text, is_correct) VALUES
   (1, 1, 'A', 'The Declaration of Independence', 0),
   (2, 1, 'B', 'The Constitution', 1),
   (3, 1, 'C', 'The Bill of Rights', 0),
@@ -60,18 +63,22 @@ INSERT OR IGNORE INTO question_options (option_id, question_id, option_key, opti
   (29, 8, 'A', 'Amazon River', 0),
   (30, 8, 'B', 'Danube River', 0),
   (31, 8, 'C', 'Mississippi River', 0),
-  (32, 8, 'D', 'Nile River', 1);
+  (32, 8, 'D', 'Nile River', 1)
+ON CONFLICT (option_id) DO NOTHING;
 
 -- Default Sample Game Session
-INSERT OR IGNORE INTO game_sessions (session_id, quiz_id, host_user_id, game_pin, status, current_question_index) VALUES
-  (1, 1, 1, '482910', 'LOBBY', 0);
+INSERT INTO game_sessions (session_id, quiz_id, host_user_id, game_pin, status, current_question_index) VALUES
+  (1, 1, 1, '482910', 'LOBBY', 0)
+ON CONFLICT (session_id) DO NOTHING;
 
 -- Default Sample Session Players
-INSERT OR IGNORE INTO session_players (session_player_id, session_id, user_id, nickname, total_score, current_streak, is_connected) VALUES
+INSERT INTO session_players (session_player_id, session_id, user_id, nickname, total_score, current_streak, is_connected) VALUES
   (1, 1, 2, 'Bill', 920, 1, 1),
-  (2, 1, NULL, 'GuestStar', 850, 1, 1);
+  (2, 1, NULL, 'GuestStar', 850, 1, 1)
+ON CONFLICT (session_player_id) DO NOTHING;
 
 -- Default Sample Player Answers
-INSERT OR IGNORE INTO player_answers (answer_id, session_player_id, question_id, selected_option_id, is_correct, response_time_ms, points_awarded) VALUES
+INSERT INTO player_answers (answer_id, session_player_id, question_id, selected_option_id, is_correct, response_time_ms, points_awarded) VALUES
   (1, 1, 1, 2, 1, 1600, 920),
-  (2, 2, 1, 2, 1, 3000, 850);
+  (2, 2, 1, 2, 1, 3000, 850)
+ON CONFLICT (answer_id) DO NOTHING;

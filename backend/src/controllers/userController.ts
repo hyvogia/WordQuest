@@ -17,14 +17,14 @@ export async function signup(req: Request, res: Response) {
   }
 
   const username = rawUsername.trim();
-  const existing = userRepository.findByUsername(username);
-  if (existing) {
-    return res.status(409).json({ error: 'Username already exists' });
-  }
-
   try {
+    const existing = await userRepository.findByUsername(username);
+    if (existing) {
+      return res.status(409).json({ error: 'Username already exists' });
+    }
+
     const passwordHash = await bcrypt.hash(rawPassword, SALT_ROUNDS);
-    const created = userRepository.create(username, passwordHash);
+    const created = await userRepository.create(username, passwordHash);
     return res.status(201).json(created);
   } catch (err) {
     console.error('Signup error:', err);
@@ -44,12 +44,12 @@ export async function login(req: Request, res: Response) {
   }
 
   const identifier = rawIdentifier.trim();
-  const user = userRepository.findByUsername(identifier);
-  if (!user) {
-    return res.status(401).json({ error: 'Invalid credentials' });
-  }
-
   try {
+    const user = await userRepository.findByUsername(identifier);
+    if (!user) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
     const matches = await bcrypt.compare(rawPassword, user.password_hash);
     if (!matches) {
       return res.status(401).json({ error: 'Invalid credentials' });

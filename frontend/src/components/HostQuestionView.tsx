@@ -72,12 +72,24 @@ export default function HostQuestionView({
     computeSecondsLeft(questionStartedAt, question.time_limit_sec)
   );
   const autoEndedRef = useRef<number | null>(null);
+  const allAnswered = questionPhase === "QUESTION" && playerCount > 0 && answerCount >= playerCount;
 
   useEffect(() => {
     autoEndedRef.current = null;
-    setSecondsLeft(computeSecondsLeft(questionStartedAt, question.time_limit_sec));
-    if (questionPhase !== "QUESTION") return;
+  }, [question.question_id, questionPhase]);
 
+  useEffect(() => {
+    if (questionPhase !== "QUESTION") return;
+    if (allAnswered) {
+      setSecondsLeft(0);
+      if (autoEndedRef.current !== question.question_id) {
+        autoEndedRef.current = question.question_id;
+        onEndQuestion();
+      }
+      return;
+    }
+
+    setSecondsLeft(computeSecondsLeft(questionStartedAt, question.time_limit_sec));
     const timer = window.setInterval(() => {
       const next = computeSecondsLeft(questionStartedAt, question.time_limit_sec);
       setSecondsLeft(next);
@@ -87,7 +99,7 @@ export default function HostQuestionView({
       }
     }, 500);
     return () => window.clearInterval(timer);
-  }, [onEndQuestion, question.question_id, question.time_limit_sec, questionPhase, questionStartedAt]);
+  }, [allAnswered, onEndQuestion, question.question_id, question.time_limit_sec, questionPhase, questionStartedAt]);
 
   let promptDisplay = "Question";
   if (question.prompt_word.trim().length > 0) {

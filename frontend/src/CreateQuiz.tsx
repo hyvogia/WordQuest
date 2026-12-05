@@ -206,6 +206,7 @@ export default function CreateQuiz() {
     if (!source) return;
     setBusy(true);
     try {
+      await saveAllQuestionsAndOptions();
       const res = await fetch(`${API_URL}/questions`, {
         method: "POST",
         credentials: "include",
@@ -293,7 +294,7 @@ export default function CreateQuiz() {
     });
   }
 
-  async function saveQuestionRow(question: QuizQuestion) {
+  async function saveQuestionRow(question: QuizQuestion): Promise<QuizQuestion> {
     const res = await fetch(`${API_URL}/questions/${question.question_id}`, {
       method: "PUT",
       credentials: "include",
@@ -309,14 +310,9 @@ export default function CreateQuiz() {
     if (!res.ok) throw new Error(`Failed to save question (${res.status})`);
     const updated = (await res.json()) as QuizQuestion;
     setQuestions((prev) =>
-      prev.map((q) => {
-        if (q.question_id === updated.question_id) {
-          return updated;
-        } else {
-          return q;
-        }
-      })
+      prev.map((q) => (q.question_id === updated.question_id ? updated : q))
     );
+    return updated;
   }
 
   async function persistQuestion(question: QuizQuestion) {
@@ -348,26 +344,32 @@ export default function CreateQuiz() {
     return mergeDbOptionsWithDefaults(savedRows);
   }
 
-  async function handleSaveQuestion(): Promise<boolean> {
-    if (busy) return false;
-    const active = questions[activeIndex];
-    if (!active) return false;
+  async function saveAllQuestionsAndOptions(): Promise<void> {
+    const savedEntries = await Promise.all(
+      questions.map(async (question) => {
+        const currentAnswers = answersByQuestionId[question.question_id] ?? createDefaultAnswers();
+        const [, savedAnswers] = await Promise.all([
+          saveQuestionRow(question),
+          saveQuestionOptions(question.question_id, currentAnswers),
+        ]);
+        return [question.question_id, savedAnswers] as const;
+      })
+    );
+
+    setAnswersByQuestionId((prev) => ({
+      ...prev,
+      ...Object.fromEntries(savedEntries),
+    }));
+  }
+
+  async function handleSaveAllQuestions(): Promise<boolean> {
+    if (busy || questions.length === 0) return false;
     setBusy(true);
     try {
-      await saveQuestionRow(active);
-
-      let currentAnswers = createDefaultAnswers();
-      if (answersByQuestionId[active.question_id]) {
-        currentAnswers = answersByQuestionId[active.question_id];
-      }
-      const savedAnswers = await saveQuestionOptions(active.question_id, currentAnswers);
-      setAnswersByQuestionId((prev) => ({
-        ...prev,
-        [active.question_id]: savedAnswers,
-      }));
+      await saveAllQuestionsAndOptions();
       return true;
     } catch (err) {
-      console.error("Save question error:", err);
+      console.error("Save questions error:", err);
       return false;
     } finally {
       setBusy(false);
@@ -417,8 +419,8 @@ export default function CreateQuiz() {
 
   async function handleSummaryDone() {
     if (quizTitle.trim().length === 0) return;
-    const questionSaved = await handleSaveQuestion();
-    if (!questionSaved) return;
+    const questionsSaved = await handleSaveAllQuestions();
+    if (!questionsSaved) return;
     const quizSaved = await saveQuizSummary();
     if (quizSaved) {
       setShowSummaryModal(false);

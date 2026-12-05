@@ -154,10 +154,16 @@ export default function PlayerRoom() {
         return;
       }
 
-      const payload = data as { answer: PlayerAnswerResult; player: JoinedPlayer; rank: number };
+      const payload = data as {
+        answer: PlayerAnswerResult;
+        player: JoinedPlayer;
+        rank: number;
+        question_phase?: "QUESTION" | "RESULTS" | "SCOREBOARD";
+      };
       setJoinedPlayer(payload.player);
       setLiveState((prev) => ({
         ...prev,
+        question_phase: payload.question_phase ?? prev.question_phase,
         rank: payload.rank,
         answerResult: payload.answer,
       }));

@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { ensureOwnedQuiz, getAuthenticatedUserId } from '../middleware/requireAuth.ts';
-import type { GameSession, PlayerAnswer } from '../models/gameSessionModel.ts';
+import type { GameSession, PlayerAnswer, QuestionPhase } from '../models/gameSessionModel.ts';
 import type { Question } from '../models/questionModel.ts';
 import type { OptionKey, QuestionOption } from '../models/questionOptionModel.ts';
 import { gameSessionRepository } from '../repositories/gameSessionRepository.ts';
@@ -355,8 +355,19 @@ export async function submitPlayerAnswer(req: Request, res: Response) {
       pointsAwarded,
       nextStreak,
     });
-    const rank = await gameSessionRepository.getPlayerRank(sessionId, playerId);
-    return res.status(201).json({ ...result, rank });
+    const [rank, players, answeredCount] = await Promise.all([
+      gameSessionRepository.getPlayerRank(sessionId, playerId),
+      gameSessionRepository.listPlayersBySessionId(sessionId),
+      gameSessionRepository.countAnswersForQuestion(sessionId, questionId),
+    ]);
+
+    let nextPhase: QuestionPhase = session.question_phase;
+    if (players.length > 0 && answeredCount >= players.length) {
+      await gameSessionRepository.setQuestionPhase(sessionId, 'RESULTS');
+      nextPhase = 'RESULTS';
+    }
+
+    return res.status(201).json({ ...result, rank, question_phase: nextPhase });
   } catch (err) {
     console.error('Submit player answer error:', err);
     return res.status(500).json({ error: 'Failed to submit answer' });

@@ -12,7 +12,7 @@ import PlayerRoom from "./PlayerRoom";
 function Main() {
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <UsersProvider>
           <Routes>
             <Route path="/" element={<Home />} />

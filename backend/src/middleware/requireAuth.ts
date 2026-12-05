@@ -2,6 +2,27 @@ import type { NextFunction, Request, Response } from 'express';
 import type { Quiz } from '../models/quizModel.ts';
 import { quizRepository } from '../repositories/quizRepository.ts';
 
+export function isCrossSiteHttps(): boolean {
+  return (
+    Boolean(process.env.RAILWAY_ENVIRONMENT_NAME) ||
+    (process.env.FRONTEND_URL?.startsWith('https://') ?? false)
+  );
+}
+
+export function getSessionCookieOptions() {
+  const crossSite = isCrossSiteHttps();
+  return {
+    httpOnly: true,
+    sameSite: crossSite ? ('none' as const) : ('lax' as const),
+    secure: crossSite,
+  };
+}
+
+/** Clears the session cookie with attributes matching the active session configuration. */
+export function clearSessionCookie(res: Response): void {
+  res.clearCookie('connect.sid', getSessionCookieOptions());
+}
+
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
   const sessionUser = req.session?.user;
   const expiresAt = req.session?.expiresAt;
@@ -15,7 +36,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
       if (err) {
         console.error('Expired session destroy error:', err);
       }
-      res.clearCookie('connect.sid');
+      clearSessionCookie(res);
       return res.status(401).json({ error: 'Session expired' });
     });
   }

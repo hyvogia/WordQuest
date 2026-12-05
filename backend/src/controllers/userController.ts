@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import type { Request, Response } from 'express';
+import { clearSessionCookie } from '../middleware/requireAuth.ts';
 import { userRepository } from '../repositories/userRepository.ts';
 
 const SALT_ROUNDS = 10;
@@ -91,7 +92,7 @@ export function getSession(req: Request, res: Response) {
       if (err) {
         console.error('Expired session destroy error:', err);
       }
-      res.clearCookie('connect.sid');
+      clearSessionCookie(res);
       return res.status(401).json({ error: 'Session expired' });
     });
   }
@@ -105,7 +106,7 @@ export function logout(req: Request, res: Response) {
       console.error('Logout error:', err);
       return res.status(500).json({ error: 'Failed to log out' });
     }
-    res.clearCookie('connect.sid');
+    clearSessionCookie(res);
     return res.json({ message: 'Logged out' });
   });
 }

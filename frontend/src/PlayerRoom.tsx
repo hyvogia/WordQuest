@@ -191,7 +191,7 @@ export default function PlayerRoom() {
       content = <PlayerQuestionView questionNumber={liveState.current_question_index + 1} questionPhase={liveState.question_phase} nickname={joinedPlayer.nickname} score={displayedScore} streak={joinedPlayer.current_streak} rank={liveState.rank} answerResult={liveState.answerResult} submitting={submittingAnswer} error={answerError} onSelectOption={(key) => void handleSelectOption(key)} />;
     } else if (liveState.status === "FINISHED") {
       content = (
-        <div className="min-h-screen bg-black/30 flex flex-col justify-between text-white">
+        <div className="min-h-dvh bg-black/30 flex flex-col justify-between text-white">
           <div />
           <div className="px-4 text-center">
             <h1 className="text-4xl font-extrabold text-white">Game Over!</h1>
@@ -215,7 +215,7 @@ export default function PlayerRoom() {
   }
 
   return (
-    <div className="min-h-screen bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url(${neonJoiBg})` }}>
+    <div className="min-h-dvh bg-cover bg-center bg-no-repeat" style={{ backgroundImage: `url(${neonJoiBg})` }}>
       {content}
     </div>
   );

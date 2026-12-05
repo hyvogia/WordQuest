@@ -5,7 +5,7 @@ interface PlayerLobbyProps {
 
 export default function PlayerLobby({ nickname, score = 0 }: PlayerLobbyProps) {
   return (
-    <div className="min-h-screen bg-black/30 flex flex-col justify-between text-white">
+    <div className="min-h-dvh bg-black/30 flex flex-col justify-between text-white">
       <div />
 
       <div className="px-4 text-center">

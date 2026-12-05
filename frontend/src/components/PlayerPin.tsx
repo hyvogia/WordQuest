@@ -42,7 +42,7 @@ export default function PlayerPin({ onJoin, onChangeNickname, serverError = "", 
   }
 
   return (
-    <div className="min-h-screen bg-black/30 flex flex-col items-center justify-between py-6 px-4">
+    <div className="min-h-dvh bg-black/30 flex flex-col items-center justify-between py-6 px-4">
       <div />
 
       <div className="w-full max-w-xs flex flex-col items-center">

@@ -1,11 +1,15 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Pixelify Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "MinecraftiaRegular", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
-  body {
+  body,
+  button,
+  input,
+  textarea,
+  select {
     font-family: var(--font-sans);
   }
 }
